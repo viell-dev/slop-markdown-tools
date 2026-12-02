@@ -9,7 +9,11 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.8.6 - 2026-12-02
+
+Update the Windows code formatter launcher for two security advisories, and fix
+formatting and file selection in Obsidian, Prettier workspaces, and glob
+patterns. Existing documented configurations need no upgrade steps.
 
 ### Security
 
@@ -17,15 +21,6 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   command-injection advisories. This version also keeps Windows command shims
   working when they locate their programs relative to the shim
   ([#1021](https://github.com/viell-dev/slop-markdown-tools/issues/1021)).
-
-### Changed
-
-- Measure the display width of text with string-width 9.0.0, which counts
-  Devanagari conjuncts, Thai and Lao vowels such as sara am, and lone surrogates
-  as wider than before. `style/wrap`, `content/line-length`, `style/table` and
-  Setext heading underlines can therefore break lines, report lengths and pad
-  cells differently in such text
-  ([#987](https://github.com/viell-dev/slop-markdown-tools/pull/987)).
 
 ### Fixed
 
