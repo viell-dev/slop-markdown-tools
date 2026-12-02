@@ -11,15 +11,17 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ## 0.8.6 - 2026-12-02
 
-Update the Windows code formatter launcher for two security advisories, and fix
+Update the Windows code formatter launcher for security advisories, and fix
 formatting and file selection in Obsidian, Prettier workspaces, and glob
 patterns. Existing documented configurations need no upgrade steps.
 
 ### Security
 
-- Update the code formatter launcher, cross-spawn, to 7.1.2 for two Windows
-  command-injection advisories. This version also keeps Windows command shims
-  working when they locate their programs relative to the shim
+- Update the code formatter launcher, cross-spawn, to 7.1.2 for three Windows
+  security advisories. Windows commands now name a single executable or shim,
+  with each argument in `args`. Commands and arguments that contain line breaks
+  produce a diagnostic when the formatter runs through `cmd.exe`. Windows shims
+  can still locate their programs relative to the shim
   ([#1021](https://github.com/viell-dev/slop-markdown-tools/issues/1021)).
 
 ### Fixed
