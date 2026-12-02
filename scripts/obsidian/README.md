@@ -84,6 +84,14 @@ minimatch 3 and 5 copies under Mocha, filelist and recursive-readdir lie outside
 the advisory's range. Remove each override when its parent's own range selects a
 fixed minimatch, after clean installation, audit and actual Obsidian evidence.
 
+The `tar` 8.0.5 override is scoped to `wdio-obsidian-service` 3.5.0 for the
+published archive advisories tracked in [#1022]. The service uses `tar.create()`
+on its Android path, where it reads chunks by async iteration. tar 8 still
+supports this use under Node.js 24. The Linux desktop harness does not use this
+path. Remove the override when the service drops the dependency or its own range
+resolves a fixed version, after a clean install, audit and desktop Obsidian
+check.
+
 ## Evidence limits
 
 The container runs as nonroot with a read-only checkout, synthetic documents and
@@ -96,3 +104,4 @@ audited archive implementation.
 [#639]: https://github.com/viell-dev/slop-markdown-tools/issues/639
 [#640]: https://github.com/viell-dev/slop-markdown-tools/issues/640
 [#837]: https://github.com/viell-dev/slop-markdown-tools/issues/837
+[#1022]: https://github.com/viell-dev/slop-markdown-tools/issues/1022

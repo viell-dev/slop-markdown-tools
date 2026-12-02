@@ -50,6 +50,9 @@ patterns. Existing documented configurations need no upgrade steps.
 
 ### Maintenance
 
+- Update the Obsidian test harness's archive, WebSocket, and XML dependencies
+  for security advisories
+  ([#1022](https://github.com/viell-dev/slop-markdown-tools/issues/1022)).
 - Update the reference renderer mdast-util-to-hast to 13.2.2
   ([#984](https://github.com/viell-dev/slop-markdown-tools/pull/984)).
 - Build the Obsidian check's image on the Node.js 24.22.3 security release
