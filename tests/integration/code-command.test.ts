@@ -20,8 +20,9 @@ it("finds a local command before PATH and passes filename arguments literally", 
   const windows = process.platform === "win32";
   const name = windows ? "probe-code.cmd" : "probe-code";
   const quote = (value: string) => "'" + value.replaceAll("'", "'\"'\"'") + "'";
+  // Windows shims often locate their program relative to the script directory.
   const script = windows
-    ? `@echo off\r\n"${process.execPath}" "${path.join(root, "adapter.mjs")}" %*\r\n`
+    ? `@echo off\r\n"${process.execPath}" "%~dp0..\\..\\adapter.mjs" %*\r\n`
     : `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(path.join(root, "adapter.mjs"))} "$@"\n`;
   await writeFile(path.join(local, name), script);
   await writeFile(path.join(other, name), windows ? "@exit /b 88\r\n" : "#!/bin/sh\nexit 88\n");
