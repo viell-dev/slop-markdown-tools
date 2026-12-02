@@ -11,6 +11,13 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ## Unreleased
 
+### Security
+
+- Update the code formatter launcher, cross-spawn, to 7.1.2 for two Windows
+  command-injection advisories. This version also keeps Windows command shims
+  working when they locate their programs relative to the shim
+  ([#1021](https://github.com/viell-dev/slop-markdown-tools/issues/1021)).
+
 ### Changed
 
 - Measure the display width of text with string-width 9.0.0, which counts
