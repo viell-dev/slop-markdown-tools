@@ -1,6 +1,6 @@
 {
   "name": "mdrefine",
-  "version": "0.8.5",
+  "version": "0.8.6",
   "description": "Configurable Markdown linting and formatting for CommonMark, GitHub, Forgejo, Gitea, Obsidian, and VitePress",
   "keywords": [
     "markdown",
@@ -148,7 +148,7 @@
     "micromark-util-types": "2.0.3",
     "minimatch": "11.0.9",
     "sentence-splitter": "5.1.0",
-    "string-width": "9.0.0",
+    "string-width": "8.3.0",
     "yaml": "2.9.1"
   },
   "devDependencies": {
