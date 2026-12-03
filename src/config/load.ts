@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { parse, printParseErrorCode } from "jsonc-parser";
 import type { ParseError } from "jsonc-parser";
-import { parseDocument } from "yaml";
+import { parseDocument, visit } from "yaml";
 import type { Config, Plugin } from "../core/types.js";
 import { configProblem, validateConfig } from "./resolve.js";
 import { reservedPluginName } from "../core/engine.js";
@@ -261,6 +261,55 @@ export const yamlOptions = {
   resolveKnownTags: false,
 } as const;
 /**
+ * The value of YAML text, read as `yamlOptions` says, or the first problem
+ * with it and the offset where it is. Besides syntax, the problems are tags and
+ * directives that the readers have no use for, a `%YAML` directive for another
+ * version, whose values read differently, and aliases whose value is missing or
+ * would never end.
+ */
+export function yamlValue(text: string): { value: unknown } | { problem: string; offset?: number } {
+  const document = parseDocument(text, yamlOptions);
+  // A warning is about a tag or a directive that the configuration has no use for.
+  const [first] = [...document.errors, ...document.warnings];
+  if (first) return { problem: first.message, offset: first.pos[0] };
+  // The option is only the default: a directive chooses YAML 1.1, where off is false and 0100 is 64.
+  const version = document.directives?.yaml.version ?? "1.2";
+  if (version !== "1.2") {
+    const offset = text.search(/^%YAML\b/m);
+    return {
+      problem: `the %YAML ${version} directive asks for YAML ${version}, but configuration text is YAML 1.2`,
+      ...(offset < 0 ? {} : { offset }),
+    };
+  }
+  let problem: { problem: string; offset?: number } | undefined;
+  visit(document, {
+    Alias(_, alias) {
+      const target = alias.resolve(document);
+      const offset = alias.range ? { offset: alias.range[0] } : {};
+      if (!target)
+        problem = { problem: `the alias *${alias.source} names no earlier anchor`, ...offset };
+      // An alias can name only an earlier node, so a cycle holds an alias inside the node it names.
+      else if (
+        alias.range &&
+        target.range &&
+        alias.range[0] >= target.range[0] &&
+        alias.range[0] < target.range[2]
+      )
+        problem = {
+          problem: `the alias *${alias.source} stands inside the node it names, so its value would never end`,
+          ...offset,
+        };
+      return problem ? visit.BREAK : undefined;
+    },
+  });
+  if (problem) return problem;
+  try {
+    return { value: document.toJS({ maxAliasCount: 100 }) as unknown };
+  } catch (error) {
+    return { problem: error instanceof Error ? error.message : String(error) };
+  }
+}
+/**
  * The value of a configuration given as text: a YAML 1.2 document, which JSON
  * is too. Text that starts as a JSON object is read as JSONC instead, whose
  * errors say more about JSON. `name` says where the text came from.
@@ -280,24 +329,16 @@ function configText(text: string, name: string): unknown {
     }
     return value;
   }
-  const document = parseDocument(source, yamlOptions);
-  // A warning is about a tag or a directive that the configuration has no use for.
-  const [first] = [...document.errors, ...document.warnings];
-  if (first) {
-    const { line, column } = position(source, first.pos[0]);
+  const read = yamlValue(source);
+  if ("problem" in read) {
+    if (read.offset === undefined)
+      throw new Error(`Invalid YAML configuration in ${name}: ${read.problem}`);
+    const { line, column } = position(source, read.offset);
     throw new Error(
-      `Invalid YAML configuration in ${name} at line ${line}, column ${column}: ${first.message}`,
+      `Invalid YAML configuration in ${name} at line ${line}, column ${column}: ${read.problem}`,
     );
   }
-  let value: unknown;
-  try {
-    value = document.toJS({ maxAliasCount: 100 });
-  } catch (error) {
-    throw new Error(
-      `Invalid YAML configuration in ${name}: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error },
-    );
-  }
+  const { value } = read;
   // JSON whose double quotes a shell removed, as Windows does through npm's
   // .cmd launchers, still reads as YAML, with names such as "width:100".
   const joined = colonName(value);

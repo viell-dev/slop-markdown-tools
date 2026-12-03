@@ -12,17 +12,41 @@ describe("command-line settings", () => {
     expect(optionValue("[a, 2]")).toEqual(["a", 2]);
     expect(optionValue('["a","b"]')).toEqual(["a", "b"]);
     expect(optionValue("{a: 1}")).toEqual({ a: 1 });
-    // Anything else is the text itself: markers, YAML indicators, numbers JSON does not write.
-    for (const text of ["*", "-", "+", "_", "#", "&a", "!x", "a: b", "", "01", "0x10", "[a", "yes"])
+    // An alias to an earlier anchor is its value.
+    expect(optionValue("[&a [1], *a]")).toEqual([[1], [1]]);
+    // Anything else is the text itself: markers, YAML indicators, numbers JSON does not write,
+    // and text that does not read as YAML 1.2, with an alias that is missing or never ends.
+    for (const text of [
+      "*",
+      "-",
+      "+",
+      "_",
+      "#",
+      "&a",
+      "!x",
+      "a: b",
+      "",
+      "01",
+      "0x10",
+      "[a",
+      "yes",
+      "[*missing]",
+      "[&a [*a]]",
+      "{a: !!binary aGk=}",
+    ])
       expect(optionValue(text), text).toBe(text);
   });
   it("parses severities and options, and collects presets", () => {
     expect(ruleChange("style/wrap=off")).toEqual([
-      { text: "style/wrap=off", id: "style/wrap", severity: "off" },
+      { text: "style/wrap=off", key: "style/wrap", written: "off" },
     ]);
-    // The first dot after the slash ends the rule ID; the first = ends the option name.
+    // The first = ends the key. Which rule it names depends on the rules there are.
     expect(ruleChange("plugin/rule.option=a=b.c", [])).toEqual([
-      { text: "plugin/rule.option=a=b.c", id: "plugin/rule", option: "option", value: "a=b.c" },
+      { text: "plugin/rule.option=a=b.c", key: "plugin/rule.option", written: "a=b.c" },
+    ]);
+    // With a dot, the key may be a rule ID, so its severity is checked once the rules are known.
+    expect(ruleChange("plugin/some.rule=on")).toEqual([
+      { text: "plugin/some.rule=on", key: "plugin/some.rule", written: "on" },
     ]);
     expect(ruleChange("a-b/c.d=1", ruleChange("a-b/c=warn")).map((change) => change.text)).toEqual([
       "a-b/c=warn",
@@ -35,6 +59,7 @@ describe("command-line settings", () => {
       "/wrap=off",
       "style/=off",
       "style/wrap.=1",
+      "style/.wrap=1",
     ])
       expect(() => ruleChange(text), text).toThrow("Write <id>=<severity>");
     expect(() => ruleChange("style/wrap=on")).toThrow("The severity is off, warn, or error");

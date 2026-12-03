@@ -1,18 +1,27 @@
 import { InvalidArgumentError } from "commander";
-import { parseDocument } from "yaml";
-import { yamlOptions } from "../config/load.js";
+import { yamlValue } from "../config/load.js";
 import { availablePresets, baseRules, patchSetting, setting } from "../config/resolve.js";
 import { ruleRegistry, settingProblem } from "../core/rule-registry.js";
 import type { Config, DialectName, Plugin, RuleSetting, Severity } from "../core/types.js";
 
-/** One `--rule`: a rule's severity, or the value of one of its options. */
+/**
+ * One `--rule`: a rule's severity, or the value of one of its options. Which
+ * it is depends on the rules there are, because a rule ID can hold a dot too.
+ */
 export interface RuleChange {
   /** The argument as it was written, to name in messages. */
   readonly text: string;
+  /** What precedes the first `=`: a rule ID, or an ID, a dot, and an option name. */
+  readonly key: string;
+  /** What follows the first `=`, as written. */
+  readonly written: string;
+}
+/** A `--rule` with the rule that it names and its change to that rule's setting. */
+interface Patch {
+  readonly change: RuleChange;
   readonly id: string;
   readonly severity?: Severity;
-  readonly option?: string;
-  readonly value?: unknown;
+  readonly options?: Record<string, unknown>;
 }
 /** The settings that the command line changes in the configuration in effect. */
 export interface Adjustments {
@@ -44,32 +53,57 @@ export function optionValue(text: string): unknown {
   if (text === "true" || text === "false") return text === "true";
   if (text === "null") return null;
   if (/^["'[{]/.test(text)) {
-    const document = parseDocument(text, yamlOptions);
-    if (!document.errors.length && !document.warnings.length)
-      return document.toJS({ maxAliasCount: 100 }) as unknown;
+    const read = yamlValue(text);
+    if ("value" in read) return read.value;
   }
   return text;
 }
-/** One `--rule`, added to the earlier ones, which apply first. */
+const severityProblem = (written: string) =>
+  `The severity is off, warn, or error, not ${JSON.stringify(written)}; set an option with <id>.<option>=<value>`;
+/**
+ * The rule ID that `key` seems to name when no rule matches it: up to the
+ * first dot after the slash, since the IDs of the built-in rules hold no dot.
+ */
+const writtenId = (key: string) => key.split(/(?<=\/[^.]*)\./, 1)[0]!;
+/**
+ * One `--rule`, added to the earlier ones, which apply first. A key without a
+ * dot after the slash can only be a rule ID, so its value must be a severity.
+ */
 export function ruleChange(text: string, previous: readonly RuleChange[] = []): RuleChange[] {
   const equals = text.indexOf("=");
   const key = equals < 0 ? text : text.slice(0, equals);
   const slash = key.indexOf("/");
-  // Rule IDs hold a slash and option names follow a dot, so the first dot after the slash ends the ID.
-  const dot = key.indexOf(".", slash + 1);
-  const id = dot < 0 ? key : key.slice(0, dot);
-  if (equals < 0 || slash <= 0 || slash === id.length - 1 || dot === key.length - 1)
+  const id = writtenId(key);
+  if (equals < 0 || slash <= 0 || slash === id.length - 1 || key.endsWith("."))
     throw new InvalidArgumentError(
       "Write <id>=<severity> or <id>.<option>=<value>, as in style/emphasis=off or style/wrap.width=100.",
     );
   const written = text.slice(equals + 1);
-  if (dot >= 0)
-    return [...previous, { text, id, option: key.slice(dot + 1), value: optionValue(written) }];
-  if (!severities.includes(written))
-    throw new InvalidArgumentError(
-      `The severity is off, warn, or error, not ${JSON.stringify(written)}; set an option with <id>.<option>=<value>.`,
+  if (id === key && !severities.includes(written))
+    throw new InvalidArgumentError(`${severityProblem(written)}.`);
+  return [...previous, { text, key, written }];
+}
+/**
+ * What `change` does to which rule. A key that is a rule ID sets its severity.
+ * Otherwise the longest rule ID that the key continues with a dot names the
+ * rule, and the rest names its option, so that the IDs of plugin rules can
+ * hold dots.
+ */
+function patch(change: RuleChange, ids: readonly string[]): Patch {
+  const { text, key, written } = change;
+  if (ids.includes(key)) {
+    if (!severities.includes(written))
+      throw new Error(`--rule ${text}: ${severityProblem(written)}`);
+    return { change, id: key, severity: written as Severity };
+  }
+  const id = ids
+    .filter((candidate) => key.startsWith(`${candidate}.`))
+    .reduce((longest, candidate) => (candidate.length > longest.length ? candidate : longest), "");
+  if (!id)
+    throw new Error(
+      `--rule ${text}: unknown rule ${writtenId(key)}; mdrefine rules lists the rules`,
     );
-  return [...previous, { text, id, severity: written as Severity }];
+  return { change, id, options: { [key.slice(id.length + 1)]: optionValue(written) } };
 }
 /** "a", "a and b", or "a, b, and c". */
 export function listed(items: readonly string[]): string {
@@ -108,34 +142,27 @@ export function adjust(
   const changes = adjustments.rules ?? [];
   if (!changes.length) return { config: result, rules, notices };
   const registry = ruleRegistry(plugins);
-  for (const change of changes)
-    if (!Object.hasOwn(registry, change.id))
-      throw new Error(
-        `--rule ${change.text}: unknown rule ${change.id}; mdrefine rules lists the rules`,
-      );
+  const ids = Object.keys(registry);
+  const patches = changes.map((change) => patch(change, ids));
   const base = baseRules(result, plugins);
-  for (const change of changes) {
-    const previous = Object.hasOwn(rules, change.id)
-      ? rules[change.id]
-      : Object.hasOwn(base, change.id)
-        ? base[change.id]
+  for (const { id, severity, options } of patches) {
+    const previous = Object.hasOwn(rules, id)
+      ? rules[id]
+      : Object.hasOwn(base, id)
+        ? base[id]
         : undefined;
-    rules[change.id] = patchSetting(
-      previous,
-      change.option === undefined
-        ? { severity: change.severity! }
-        : { options: { [change.option]: change.value } },
-    );
+    rules[id] = patchSetting(previous, options ? { options } : { severity: severity! });
   }
+  const flags = (named: readonly Patch[]) =>
+    named.map(({ change }) => `--rule ${change.text}`).join(", ");
   for (const [id, value] of Object.entries(rules)) {
-    const named = changes.filter((change) => change.id === id);
+    const named = patches.filter((item) => item.id === id);
     const problem = settingProblem(registry, id, value);
-    if (problem)
-      throw new Error(`${named.map((change) => `--rule ${change.text}`).join(", ")}: ${problem}`);
-    const options = named.filter((change) => change.option !== undefined);
+    if (problem) throw new Error(`${flags(named)}: ${problem}`);
+    const options = named.filter((item) => item.options);
     if (options.length && setting(value).severity === "off")
       notices.push(
-        `${options.map((change) => `--rule ${change.text}`).join(", ")}: ${id} is off, so the option takes effect only where the rule is turned on, as with --rule ${id}=warn`,
+        `${flags(options)}: ${id} is off, so the option takes effect only where the rule is turned on, as with --rule ${id}=warn`,
       );
   }
   return { config: { ...result, rules: { ...result.rules, ...rules } }, rules, notices };

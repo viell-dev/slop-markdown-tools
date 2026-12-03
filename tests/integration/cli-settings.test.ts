@@ -155,6 +155,39 @@ describe("--rule", () => {
     ]);
     expect(explained.stderr).toBe("");
   });
+  it("reads a plugin rule ID that holds a dot whole, with its options after a further dot", async () => {
+    const schema = (name: string) =>
+      `{type:"object",properties:{${name}:{type:"number"}},additionalProperties:false}`;
+    const root = await fixture({
+      "mdrefine.config.json":
+        '{"plugins":["./plugin.mjs"],"rules":{"local/some":"warn","local/some.rule":"warn"}}',
+      "plugin.mjs": `const rule = (schema) => ({kind:"problem",description:"Example",schema,check:()=>[]});
+export default {name:"local",rules:{some:rule(${schema("size")}),"some.rule":rule(${schema("width")})}};`,
+      "note.md": "A note.\n",
+    });
+    // The longest rule ID that the key starts with names the rule.
+    const explained = explain(root, "note.md", [
+      "--rule",
+      "local/some.rule=off",
+      "--rule",
+      "local/some.rule.width=5",
+      "--rule",
+      "local/some.size=3",
+    ]);
+    expect(explained.commandLine).toEqual({
+      rules: { "local/some.rule": ["off", { width: 5 }], "local/some": ["warn", { size: 3 }] },
+    });
+    fails(
+      root,
+      ["lint", "--rule", "local/some.rule=on"],
+      '--rule local/some.rule=on: The severity is off, warn, or error, not "on"; set an option with <id>.<option>=<value>',
+    );
+    fails(
+      root,
+      ["lint", "--rule", "local/other.rule=off"],
+      "--rule local/other.rule=off: unknown rule local/other; mdrefine rules lists the rules",
+    );
+  });
   it("says when an option is set for a rule that stays off", async () => {
     const root = await fixture({ "note.md": "A note.\n" });
     const args = ["lint", "--rule", "style/wrap=off", "--rule", "style/wrap.width=100"];
@@ -333,6 +366,25 @@ overrides:
     inline(
       "!!binary aGk=",
       "Invalid YAML configuration in --config-inline at line 1, column 1: Unresolved tag: tag:yaml.org,2002:binary",
+    );
+    // A directive for YAML 1.1 would read off as false and 0100 as 64.
+    inline(
+      "%YAML 1.1\n---\nrules: {style/wrap: [warn, {width: 0100}]}",
+      "Invalid YAML configuration in --config-inline at line 1, column 1: the %YAML 1.1 directive asks for YAML 1.1, but configuration text is YAML 1.2",
+    );
+    fails(
+      root,
+      ["lint", "--config-stdin"],
+      "Invalid YAML configuration in --config-stdin at line 2, column 1: the %YAML 1.1 directive asks for YAML 1.1, but configuration text is YAML 1.2",
+      "# Settings\n%YAML 1.1\n---\nrules: {style/emphasis: off}\n",
+    );
+    inline(
+      "&a {rules: *a}",
+      "Invalid YAML configuration in --config-inline at line 1, column 12: the alias *a stands inside the node it names, so its value would never end",
+    );
+    inline(
+      "rules: {style/wrap: [warn, *size]}",
+      "Invalid YAML configuration in --config-inline at line 1, column 28: the alias *size names no earlier anchor",
     );
     inline("# nothing", "--config-inline holds no configuration");
     inline(

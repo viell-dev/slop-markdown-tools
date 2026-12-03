@@ -887,7 +887,7 @@ Examples:
   mdrefine format --write            Apply the changes
   mdrefine format --check            List the documents that would change
   mdrefine format --stdin-filepath a.md  Format stdin as a.md
-  mdrefine format --extends recommended,github  Add the github preset
+  mdrefine format --extends recommended,github  Use only these presets
   mdrefine format --rule style/wrap.width=100   Wrap at 100 columns`,
   rules: `
 Exit codes: 0 success; 2 usage or configuration failure.

@@ -532,10 +532,12 @@ JSON is YAML too. A document that starts as a JSON object, with a quoted name or
 a comment after the opening brace, is read as JSONC, as a `.jsonc` file is, so
 its errors name the JSON syntax. A YAML name that holds a colon, such as
 `width:100` in JSON that lost its quotes, is an error, since YAML needs a space
-after the colon. A document cannot name `plugins`, which load from a
-configuration file's directory; use `--config` for them. It can set everything
-else, code formatters included. `--config-stdin` cannot be combined with a
-document read from [stdin](cli.md#read-from-stdin).
+after the colon. A document is YAML 1.2, so a `%YAML 1.1` directive, under which
+`off` would read as false, is an error, and so is an alias inside the node that
+it names, whose value would never end. A document cannot name `plugins`, which
+load from a configuration file's directory; use `--config` for them. It can set
+everything else, code formatters included. `--config-stdin` cannot be combined
+with a document read from [stdin](cli.md#read-from-stdin).
 
 ### Change settings
 
@@ -551,7 +553,10 @@ these sources, including the fallback's:
 - `--rule <id>=<severity>` sets a rule's severity and keeps its options.
   `--rule <id>.<option>=<value>` sets one option and keeps the severity and the
   other options, as an override's [`ruleUpdates`](#overrides) does. Repeat it to
-  change more; each applies to the result of the ones before it.
+  change more; each applies to the result of the ones before it. A plugin's rule
+  ID can hold a dot, so the longest rule ID that the text before `=` starts with
+  names the rule: `--rule example/some.rule=off` turns off `example/some.rule`
+  when that rule exists, and otherwise sets the option `rule` of `example/some`.
 - `--dialect <dialect>` replaces the [dialect](#dialect).
 
 They apply after the presets and the configuration's own settings, and before
