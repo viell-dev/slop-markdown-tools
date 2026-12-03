@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach } from "vitest";
+import { removeWorkspace } from "./workspace-removal.js";
 
 /** The checkout under test. Integration tests run the built CLI and library from it. */
 export const repository = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
@@ -41,15 +42,14 @@ export const manifest = JSON.parse(
 ) as { name: string; version: string };
 
 /**
- * Remove a temporary workspace. On Windows, a process that a test started, or a
- * file scanner, can hold the directory for a moment after the test's own
- * processes have ended (#980). Removal therefore retries the transient errors
- * that Node.js retries (`EBUSY`, `EMFILE`, `ENFILE`, `ENOTEMPTY` and `EPERM`)
- * for about two seconds in all; a process that keeps it longer still fails the
- * test.
+ * How long the cleanup after each test may take, in milliseconds: the
+ * integration tests' own limit in `vitest.config.ts`, instead of Vitest's
+ * 10-second default for hooks. On Linux, removing a file waits for any write of
+ * it that is still in progress; on a hosted runner whose disk was slow,
+ * removing workspaces of a few files took longer than 10 seconds while the
+ * tests themselves passed (#1001).
  */
-const removeWorkspace = (root: string) =>
-  rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
+const cleanupLimit = 30_000;
 
 const temporary: string[] = [];
 const restricted: string[] = [];
@@ -64,7 +64,7 @@ afterEach(async () => {
   for (const file of denied.splice(0).reverse())
     spawnSync(path.join(system32, "icacls.exe"), [file, "/remove:d", `*${user()}`]);
   for (const root of temporary.splice(0)) await removeWorkspace(root);
-});
+}, cleanupLimit);
 /**
  * Whether permissions can be taken away from this process with Unix modes: not
  * on Windows, where a file mode only holds the read-only flag, and not for

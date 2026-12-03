@@ -353,7 +353,14 @@ permission on Unix and on Windows, `denyWrite()` takes away write permission on
 Windows, `windowsTool()` runs a program of Windows such as `icacls.exe`, and
 `linkDirectory()` links a directory, as a junction on Windows. Tests that need
 Unix permission modes are skipped on Windows and for the root user, and one that
-links a file needs `canSymlink`.
+links a file needs `canSymlink`. After each test, the harness gives back the
+permissions it took away and removes the workspaces. This cleanup may take 30
+seconds instead of Vitest's 10-second default for hooks. On Linux, removing a
+file waits for any write of it still in progress, and on a hosted runner with a
+slow disk, removing a few files took longer than 10 seconds
+([#1001](https://github.com/viell-dev/slop-markdown-tools/issues/1001)).
+`tests/support/workspace-removal.ts` prints the duration of a removal that takes
+longer than 5 seconds and what the workspace still held.
 
 ### Performance and retention
 
