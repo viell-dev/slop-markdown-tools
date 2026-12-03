@@ -94,9 +94,19 @@ describe("the command line", () => {
       );
     const options = (text: string) =>
       [...text.matchAll(/^ {2}(?:-\w, )?(--[a-z-]+)/gm)].map((match) => match[1]);
-    const workspace = ["--config", "--no-competitor-config", "--root", "--dialect", "--help"];
-    expect(options(help("config"))).toEqual(workspace);
-    expect(options(help("config", "explain"))).toEqual(workspace);
+    const configuration = [
+      "--config",
+      "--no-config",
+      "--config-inline",
+      "--config-stdin",
+      "--no-competitor-config",
+      "--extends",
+      "--rule",
+      "--root",
+      "--dialect",
+    ];
+    expect(options(help("config"))).toEqual([...configuration, "--help"]);
+    expect(options(help("config", "explain"))).toEqual([...configuration, "--help"]);
     expect(options(help("config", "convert"))).toEqual(["--root", "--write", "--help"]);
     expect(options(help("rules"))).toEqual([
       "--config",
@@ -106,10 +116,7 @@ describe("the command line", () => {
       "--help",
     ]);
     expect(options(help("lint"))).toEqual([
-      "--config",
-      "--no-competitor-config",
-      "--root",
-      "--dialect",
+      ...configuration,
       "--exclude",
       "--json",
       "--quiet",

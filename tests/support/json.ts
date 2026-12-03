@@ -1,7 +1,7 @@
 import { Ajv } from "ajv";
 import type { ValidateFunction } from "ajv";
 import { configSchema, dialects, validateConfig } from "../../src/index.js";
-import type { Config, Diagnostic, ResolvedConfig } from "../../src/index.js";
+import type { Config, Diagnostic, ResolvedConfig, RuleSetting } from "../../src/index.js";
 import type { ReachabilityReport, Skipped } from "../../src/node.js";
 
 export interface CliReport {
@@ -15,6 +15,13 @@ export interface CliReport {
 interface Explanation {
   root: string;
   config: string | null;
+  /** What the command line set: a configuration document and the adjustments. */
+  commandLine?: {
+    document?: Config;
+    extends?: string[];
+    dialect?: string;
+    rules?: Record<string, RuleSetting>;
+  };
   path: string;
   effective: ResolvedConfig;
 }
@@ -86,6 +93,17 @@ const explanation = ajv.compile<Explanation>({
   properties: {
     root: { type: "string" },
     config: { type: ["string", "null"] },
+    commandLine: {
+      type: "object",
+      additionalProperties: false,
+      minProperties: 1,
+      properties: {
+        document: { $ref: configId },
+        extends: strings,
+        dialect: { type: "string" },
+        rules: { $ref: `${configId}#/definitions/rules` },
+      },
+    },
     path: { type: "string" },
     effective: {
       allOf: [

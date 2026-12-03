@@ -65,7 +65,11 @@ Create `mdrefine.config.jsonc` at the root of the documents:
 tables, and checks links; see [what it
 does](https://viell-dev.github.io/slop-markdown-tools/configuration.html#what-recommended-does).
 Use `forgejo`, `codeberg`, `gitea`, `obsidian`, or `vitepress` in place of
-`github` for documents rendered there.
+`github` for documents rendered there. The command line can give the same
+settings without a file, as in
+`npx mdrefine format --extends recommended,github --rule style/wrap.width=100`;
+see [settings on the command
+line](https://viell-dev.github.io/slop-markdown-tools/configuration.html#settings-on-the-command-line).
 
 To adopt an existing markdownlint or Prettier setup, run
 `npx mdrefine config convert --write`. Without an mdrefine configuration, their

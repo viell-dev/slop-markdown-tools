@@ -28,11 +28,13 @@ are combined. Multiple entries make their combined navigation reachable:
 npx mdrefine audit reachability --root . --entry README.md --entry docs/index.md --json
 ```
 
-The common `--root`, `--config`, `--dialect` and `--no-competitor-config`
-options work as for `lint`, before or after `reachability`. `--exclude <path>`
-is repeatable and excludes an exact file or directory from findings. These paths
-count from the current directory, as for `lint`. The Node API's paths count from
-its explicit root instead.
+The common `--root` and `--no-competitor-config` options and those that [choose
+and change the configuration](configuration.md#settings-on-the-command-line),
+such as `--config`, `--no-config`, `--extends` and `--dialect`, work as for
+`lint`, before or after `reachability`. `--exclude <path>` is repeatable and
+excludes an exact file or directory from findings. These paths count from the
+current directory, as for `lint`. The Node API's paths count from its explicit
+root instead.
 
 Git/config ignores, generated-file exclusions and `--exclude` control which
 documents can be findings. A specifically linked, readable Markdown file can

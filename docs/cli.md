@@ -44,32 +44,37 @@ describe ordinary document linting and formatting.
 `format`, `--check --diff` combines the two, and `--write` cannot be combined
 with either.
 
-| Option                    | Commands         | Meaning                                                                                                                                                           |
-| ------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--root <directory>`      | `lint`, `format` | The workspace root; see [the workspace root](#the-workspace-root).                                                                                                |
-| `--no-competitor-config`  | `lint`, `format` | Do not use markdownlint or Prettier settings when there is no mdrefine configuration; see the [fallback](configuration.md#fallback-to-markdownlint-and-prettier). |
-| `--config <file>`         | `lint`, `format` | Use this configuration file instead of searching for one.                                                                                                         |
-| `--dialect <dialect>`     | `lint`, `format` | Read documents in this [dialect](dialects.md), replacing the configuration's own `dialect`.                                                                       |
-| `--exclude <path>`        | `lint`, `format` | Leave out a file or a directory. Repeat it for more.                                                                                                              |
-| `--json`                  | `lint`, `format` | Print one [JSON report](#json-report) on stdout instead of text.                                                                                                  |
-| `--quiet`                 | `lint`, `format` | Report errors only. Warnings are left out of the output, the JSON report, and the counts, `--max-warnings` included.                                              |
-| `--no-warn-ignored`       | `lint`, `format` | Leave out the warning for a named file or directory that is [ignored](#which-files-are-processed).                                                                |
-| `--stdin-filepath <file>` | `lint`, `format` | The path of the document read from [stdin](#read-from-stdin).                                                                                                     |
-| `--max-warnings <count>`  | `lint`, `format` | Exit with code `1` when there are more warnings than this.                                                                                                        |
-| `--check`                 | `format`         | Exit with code `1`, naming the documents, when any would change. Writes nothing.                                                                                  |
-| `--diff`                  | `format`         | Print a unified diff; changes alone exit `0`. Combine with `--check` to fail on changes.                                                                          |
-| `--write`                 | `format`         | Write the changes.                                                                                                                                                |
+| Option                       | Commands         | Meaning                                                                                                                                                           |
+| ---------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--root <directory>`         | `lint`, `format` | The workspace root; see [the workspace root](#the-workspace-root).                                                                                                |
+| `--no-competitor-config`     | `lint`, `format` | Do not use markdownlint or Prettier settings when there is no mdrefine configuration; see the [fallback](configuration.md#fallback-to-markdownlint-and-prettier). |
+| `--config <file>`            | `lint`, `format` | Use this configuration file instead of searching for one.                                                                                                         |
+| `--no-config`                | `lint`, `format` | Use no configuration: the defaults. See [choose the configuration](configuration.md#choose-the-configuration).                                                    |
+| `--config-inline <document>` | `lint`, `format` | Use the YAML or JSON configuration that this argument holds.                                                                                                      |
+| `--config-stdin`             | `lint`, `format` | Read the YAML or JSON configuration from stdin.                                                                                                                   |
+| `--extends <presets>`        | `lint`, `format` | Replace the configuration's presets; see [change settings](configuration.md#change-settings).                                                                     |
+| `--rule <setting>`           | `lint`, `format` | Change a rule's severity, as in `style/emphasis=off`, or one option, as in `style/wrap.width=100`. Repeat it for more.                                            |
+| `--dialect <dialect>`        | `lint`, `format` | Read documents in this [dialect](dialects.md), replacing the configuration's own `dialect`.                                                                       |
+| `--exclude <path>`           | `lint`, `format` | Leave out a file or a directory. Repeat it for more.                                                                                                              |
+| `--json`                     | `lint`, `format` | Print one [JSON report](#json-report) on stdout instead of text.                                                                                                  |
+| `--quiet`                    | `lint`, `format` | Report errors only. Warnings are left out of the output, the JSON report, and the counts, `--max-warnings` included.                                              |
+| `--no-warn-ignored`          | `lint`, `format` | Leave out the warning for a named file or directory that is [ignored](#which-files-are-processed).                                                                |
+| `--stdin-filepath <file>`    | `lint`, `format` | The path of the document read from [stdin](#read-from-stdin).                                                                                                     |
+| `--max-warnings <count>`     | `lint`, `format` | Exit with code `1` when there are more warnings than this.                                                                                                        |
+| `--check`                    | `format`         | Exit with code `1`, naming the documents, when any would change. Writes nothing.                                                                                  |
+| `--diff`                     | `format`         | Print a unified diff; changes alone exit `0`. Combine with `--check` to fail on changes.                                                                          |
+| `--write`                    | `format`         | Write the changes.                                                                                                                                                |
 
 ### The workspace root
 
 The workspace is the set of documents that a command checks, and the files that
 their links can reach. Its root is the directory that `--root` names. Without
 it, the root is the directory of the configuration file that the search finds.
-Without a configuration, it is the first boundary where the upward search
-stopped: a Git repository or an Obsidian notes folder identified by `.obsidian`.
-If neither boundary was found, it is the current directory. Paths in the output
-and the JSON report are relative to the current directory and to the root,
-respectively.
+Without a configuration file, also with `--no-config`, `--config-inline`, or
+`--config-stdin`, it is the first boundary where the upward search stopped: a
+Git repository or an Obsidian notes folder identified by `.obsidian`. If neither
+boundary was found, it is the current directory. Paths in the output and the
+JSON report are relative to the current directory and to the root, respectively.
 
 For Obsidian, the notes folder is called a vault. An explicit workspace root can
 cover only part of it; [links and vault
@@ -176,6 +181,8 @@ summary line. Stdin must be [UTF-8 text](#files-that-cannot-be-read-or-written),
 with or without a byte order mark; anything else stops the command with exit
 code `2` and a message such as
 `mdrefine: stdin is not UTF-8 text (it starts with a UTF-16LE byte order mark)`.
+A document from stdin cannot be combined with `--config-stdin`, which reads the
+configuration from there.
 
 The redirection above, in a POSIX shell or in `cmd`, passes the bytes unchanged.
 PowerShell has no `<` operator, and text that it pipes into a program gains a
@@ -301,8 +308,9 @@ details](#reliability-details).
 
 `config explain <file>` prints, as JSON, the configuration in effect for one
 document; [inspect the result](configuration.md#inspect-the-result) describes
-its fields. It reads `--config`, `--no-competitor-config`, `--root`, and
-`--dialect`, before or after `explain`.
+its fields. It reads the options of `lint` that choose and change the
+configuration, `--no-competitor-config`, and `--root`, before or after
+`explain`.
 
 ### Fallback notices
 

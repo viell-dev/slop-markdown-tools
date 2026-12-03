@@ -144,34 +144,47 @@ function enabledOptions(
   const enabled = setting(settings[name]!);
   return enabled.severity === "off" ? undefined : enabled.options;
 }
+/**
+ * What is wrong with `value` as the setting of the rule `name` among `rules`,
+ * as in `Invalid options for style/wrap: ...`, or undefined when it can be
+ * used. The options of a rule that is off are not checked.
+ */
+export function settingProblem(
+  rules: Readonly<Record<string, Readonly<Rule>>>,
+  name: string,
+  value: RuleSetting,
+): string | undefined {
+  // Names such as `toString` are found on every object; only defined rules count.
+  if (!Object.hasOwn(rules, name)) return `Unknown rule: ${name}`;
+  const rule = rules[name]!;
+  const enabled = setting(value);
+  if (enabled.severity === "off") return undefined;
+  // A schema of `false` means that the rule takes no options. A setting that
+  // gives none is checked as empty options, which `false` would refuse too.
+  if (rule.schema === false)
+    return Object.keys(enabled.options).length
+      ? `Invalid options for ${name}: the rule takes no options`
+      : undefined;
+  if (rule.schema === undefined) return undefined;
+  const validate = optionsValidator(name, rule.schema);
+  const referenceConflict =
+    name === "links/allowed-notation" &&
+    enabled.options.fixTo === "full" &&
+    enabled.options.full === false;
+  if (validate(enabled.options)) return undefined;
+  const problem = referenceConflict
+    ? 'fixTo: "full" cannot be combined with full: false'
+    : optionErrors(validate.errors ?? [], enabled.options);
+  return `Invalid options for ${name}: ${problem}`;
+}
 export function prepare(options: ProcessOptions) {
   // Only these options, so that resolveConfig's check for the prereleases' form sees no others.
   const { config: given, path, plugins, defaultDialect } = options;
   const config = resolveConfig({ config: given, path, plugins, defaultDialect });
   const rules = ruleRegistry(options.plugins);
   for (const [name, value] of Object.entries(config.rules)) {
-    // Names such as `toString` are found on every object; only defined rules count.
-    if (!Object.hasOwn(rules, name)) throw new Error(`Unknown rule: ${name}`);
-    const rule = rules[name]!;
-    const enabled = setting(value);
-    // A schema of `false` means that the rule takes no options. A setting that
-    // gives none is checked as empty options, which `false` would refuse too.
-    if (rule.schema === false && enabled.severity !== "off") {
-      if (Object.keys(enabled.options).length)
-        throw new Error(`Invalid options for ${name}: the rule takes no options`);
-    } else if (rule.schema !== undefined && enabled.severity !== "off") {
-      const validate = optionsValidator(name, rule.schema);
-      const referenceConflict =
-        name === "links/allowed-notation" &&
-        enabled.options.fixTo === "full" &&
-        enabled.options.full === false;
-      if (!validate(enabled.options)) {
-        const problem = referenceConflict
-          ? 'fixTo: "full" cannot be combined with full: false'
-          : optionErrors(validate.errors ?? [], enabled.options);
-        throw new Error(`Invalid options for ${name}: ${problem}`);
-      }
-    }
+    const problem = settingProblem(rules, name, value);
+    if (problem) throw new Error(problem);
   }
   // Blank lines that one rule requires and another removes cannot both be
   // satisfied, and formatting would not settle; refuse such options together.

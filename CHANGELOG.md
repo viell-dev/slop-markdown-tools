@@ -11,6 +11,13 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ## Unreleased
 
+### Added
+
+- Give settings on the command line: `--extends` and `--rule` change the presets
+  and rules in effect, `--no-config` uses the defaults, and `--config-inline`
+  and `--config-stdin` take a whole configuration in YAML or JSON
+  ([#1029](https://github.com/viell-dev/slop-markdown-tools/issues/1029)).
+
 ### Changed
 
 - Measure the display width of text with string-width 9.0.0, which counts

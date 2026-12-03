@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { parse, printParseErrorCode } from "jsonc-parser";
 import type { ParseError } from "jsonc-parser";
+import { parseDocument } from "yaml";
 import type { Config, Plugin } from "../core/types.js";
 import { configProblem, validateConfig } from "./resolve.js";
 import { reservedPluginName } from "../core/engine.js";
@@ -78,8 +79,12 @@ function syntaxProblem(text: string, error: ParseError): string {
     return `${JSON.stringify(text.slice(error.offset, error.offset + Math.min(error.length, 40)))} is not valid JSON here`;
   return syntaxProblems[code] ?? code;
 }
-/** Shared directory walk for conversion and ordinary configuration loading. */
-export async function searchConfig(start: string) {
+/**
+ * Shared directory walk for conversion and ordinary configuration loading.
+ * With `configs` false, configuration files are passed over, and the walk
+ * stops only at a repository, a vault, or the top of the file system.
+ */
+export async function searchConfig(start: string, configs = true) {
   const directories: string[] = [];
   let file: string | undefined;
   let fallbackRoot = path.resolve(start);
@@ -89,8 +94,9 @@ export async function searchConfig(start: string) {
     const found: string[] = [];
     let boundary: boolean;
     try {
-      for (const name of configFiles)
-        if (await exists(path.join(directory, name))) found.push(path.join(directory, name));
+      if (configs)
+        for (const name of configFiles)
+          if (await exists(path.join(directory, name))) found.push(path.join(directory, name));
       // A repository or an Obsidian vault is a workspace of its own.
       boundary =
         !found.length &&
@@ -213,6 +219,103 @@ export async function loadConfig(
   if (file)
     for (const specifier of value.plugins ?? []) plugins.push(await loadPlugin(specifier, file));
   return { config: value, plugins, root, ...(file ? { file } : {}) };
+}
+
+/**
+ * The configuration for a run without a configuration file: the defaults, or
+ * the configuration that `document` holds, a text that the command line gave
+ * and names, as in `--config-inline`. Nothing is searched for or converted. The
+ * workspace root is `workspaceRoot`, or else found as without a configuration
+ * file: the repository or vault where the upward search stops.
+ */
+export async function loadConfigWithoutFile(
+  start: string,
+  document?: { name: string; text: string },
+  workspaceRoot?: string,
+): Promise<LoadedConfig> {
+  const root =
+    workspaceRoot !== undefined
+      ? path.resolve(workspaceRoot)
+      : (await searchConfig(start, false)).fallbackRoot;
+  if (!document) return { config: {}, plugins: [], root };
+  const { name } = document;
+  const value = configText(document.text, name);
+  if (value === null) throw new Error(`${name} holds no configuration`);
+  if (typeof value === "object" && Object.hasOwn(value, "plugins"))
+    throw new Error(
+      `${name} cannot name plugins, which load from a configuration file's directory; name them in a file and use --config <file>`,
+    );
+  const problem = configProblem(value);
+  if (problem) throw new Error(`Invalid configuration in ${name}: ${problem}`);
+  validateConfig(value);
+  return { config: value, plugins: [], root };
+}
+/**
+ * How configuration text is read as YAML: version 1.2, whose core schema has
+ * only JSON's kinds of value, without the tags of YAML 1.1 such as `!!binary`.
+ * A tag that is not resolved is a warning, which the readers refuse.
+ */
+export const yamlOptions = {
+  version: "1.2",
+  prettyErrors: false,
+  resolveKnownTags: false,
+} as const;
+/**
+ * The value of a configuration given as text: a YAML 1.2 document, which JSON
+ * is too. Text that starts as a JSON object is read as JSONC instead, whose
+ * errors say more about JSON. `name` says where the text came from.
+ */
+function configText(text: string, name: string): unknown {
+  const source = splitByteOrderMark(text)[1];
+  // A quoted name or a comment after the opening brace.
+  if (/^\s*\{\s*(?:"|\/[/*])/.test(source)) {
+    const errors: ParseError[] = [];
+    const value: unknown = parse(source, errors, { allowTrailingComma: true });
+    const [first] = errors;
+    if (first) {
+      const { line, column } = position(source, first.offset);
+      throw new Error(
+        `Invalid JSON configuration in ${name} at line ${line}, column ${column}: ${syntaxProblem(source, first)}`,
+      );
+    }
+    return value;
+  }
+  const document = parseDocument(source, yamlOptions);
+  // A warning is about a tag or a directive that the configuration has no use for.
+  const [first] = [...document.errors, ...document.warnings];
+  if (first) {
+    const { line, column } = position(source, first.pos[0]);
+    throw new Error(
+      `Invalid YAML configuration in ${name} at line ${line}, column ${column}: ${first.message}`,
+    );
+  }
+  let value: unknown;
+  try {
+    value = document.toJS({ maxAliasCount: 100 });
+  } catch (error) {
+    throw new Error(
+      `Invalid YAML configuration in ${name}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+  // JSON whose double quotes a shell removed, as Windows does through npm's
+  // .cmd launchers, still reads as YAML, with names such as "width:100".
+  const joined = colonName(value);
+  if (joined !== undefined)
+    throw new Error(
+      `Invalid YAML configuration in ${name}: ${JSON.stringify(joined)} is one name, because YAML ends an unquoted name at a colon only when a space follows it, as in "width: 100"`,
+    );
+  return value;
+}
+/** The first name in a mapping of `value`, at any depth, that holds a colon. */
+function colonName(value: unknown): string | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  for (const [key, item] of Object.entries(value)) {
+    if (!Array.isArray(value) && key.includes(":")) return key;
+    const inner = colonName(item);
+    if (inner !== undefined) return inner;
+  }
+  return undefined;
 }
 
 /**
