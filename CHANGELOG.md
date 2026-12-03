@@ -20,6 +20,12 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   cells differently in such text
   ([#987](https://github.com/viell-dev/slop-markdown-tools/pull/987)).
 
+### Maintenance
+
+- Give the test harness's workspace cleanup 30 seconds and report a slow
+  removal, after a slow runner disk drew one out past 10 seconds
+  ([#1001](https://github.com/viell-dev/slop-markdown-tools/issues/1001)).
+
 ## 0.8.6 - 2026-12-02
 
 Update the Windows code formatter launcher for security advisories, and fix
