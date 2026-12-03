@@ -1626,6 +1626,11 @@ describe("competitor fallback and conversion after the CLI review (#788)", () =>
     [["config", "convert", "--dialect", "obsidian"], "--dialect"],
     [["config", "--no-competitor-config", "convert"], "--no-competitor-config"],
     [["config", "convert", "--no-competitor-config", "--write"], "--no-competitor-config"],
+    [["config", "--no-config", "convert"], "--no-config"],
+    [["config", "convert", "--config-inline", "{}"], "--config-inline"],
+    [["config", "convert", "--config-stdin"], "--config-stdin"],
+    [["config", "--extends", "github", "convert"], "--extends"],
+    [["config", "convert", "--rule", "style/wrap=off"], "--rule"],
   ])("refuses %j as a usage error", async (args, option) => {
     const root = await fixture({
       ".prettierrc.json": '{ "proseWrap": "always" }',
@@ -1635,7 +1640,7 @@ describe("competitor fallback and conversion after the CLI review (#788)", () =>
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe(
-      `mdrefine: config convert does not take ${option}: it reads only markdownlint and Prettier configurations. --config, --dialect, and --no-competitor-config are options of config explain.\n`,
+      `mdrefine: config convert does not take ${option}: it reads only markdownlint and Prettier configurations. The options that choose or change the configuration belong to config explain.\n`,
     );
     expect(await exists(path.join(root, "mdrefine.config.jsonc"))).toBe(false);
   });

@@ -8,9 +8,12 @@ import type {
   Dialect,
   DialectName,
   JsonSchemaObject,
+  Override,
+  Plugin,
   ResolveConfigOptions,
   ResolvedConfig,
   RuleSetting,
+  Severity,
 } from "../core/types.js";
 
 /**
@@ -436,29 +439,89 @@ export function resolveConfig(options: ResolveConfigOptions = {}): ResolvedConfi
   const { config = {}, path = "document.md", plugins = [] } = options;
   validateConfig(config);
   const assumed = knownDialect(options.defaultDialect ?? fallbackDialect, "default dialect");
+  const { result, overrides } = resolveBase(config, plugins, assumed);
+  // minimatch reads a backslash in the path as a separator only on Windows, as
+  // ignore patterns and file selection do; elsewhere it is part of a name (#1000).
+  for (const override of overrides) {
+    if (override.files.some((pattern) => overridePattern(pattern)(path))) {
+      if (override.dialect) result.dialect = canonicalDialect(override.dialect);
+      if (override.vitepress) result.vitepress = { ...result.vitepress, ...override.vitepress };
+      addRules(result.rules, override.rules);
+      for (const [id, patch] of Object.entries(override.ruleUpdates ?? {}))
+        addRules(result.rules, {
+          [id]: patchSetting(Object.hasOwn(result.rules, id) ? result.rules[id] : undefined, patch),
+        });
+      if (override.codeFormatters !== undefined)
+        result.codeFormatters = copiedTools(override.codeFormatters);
+    }
+  }
+  return result;
+}
+/** The presets that a configuration can name: the built-in ones and those of `plugins`. */
+export function availablePresets(
+  plugins: readonly Plugin[] = [],
+): Record<string, Readonly<Config>> {
   const available: Record<string, Readonly<Config>> = { ...presets };
   for (const plugin of plugins)
     for (const [name, preset] of Object.entries(plugin.presets ?? {}))
       available[`${plugin.name}/${name}`] = preset;
+  return available;
+}
+/**
+ * A rule's setting with `patch` applied, as an override's `ruleUpdates` applies
+ * it: the severity stays unless the patch gives one, and the options are merged
+ * shallowly, also while the rule is off. A rule without a setting is off.
+ */
+export function patchSetting(
+  previous: RuleSetting | undefined,
+  patch: { readonly severity?: Severity; readonly options?: Readonly<Record<string, unknown>> },
+): RuleSetting {
+  const current = setting(previous ?? "off");
+  return [patch.severity ?? current.severity, { ...current.options, ...patch.options }];
+}
+/**
+ * The rule settings of `config` before any override applies: those of its
+ * presets, or of `recommended` without `extends`, and then its own. The command
+ * line's `--rule` patches a rule at this point, where `--dialect` applies too.
+ */
+export function baseRules(
+  config: Config,
+  plugins: readonly Plugin[] = [],
+): Record<string, RuleSetting> {
+  validateConfig(config);
+  return resolveBase(config, plugins, fallbackDialect).result.rules;
+}
+/** Code formatter entries that a caller may change without changing the configuration. */
+function copiedTools(entries: readonly CodeFormatter[] | false): CodeFormatter[] {
+  return entries === false
+    ? []
+    : entries.map((entry) => ({
+        ...entry,
+        languages: [...entry.languages],
+        args: [...entry.args],
+        ...(entry.frontMatter ? { frontMatter: [...entry.frontMatter] } : {}),
+        ...(entry.exclude ? { exclude: [...entry.exclude] } : {}),
+      }));
+}
+/**
+ * The settings of `config` and its presets before any override applies, and
+ * the overrides to apply in order: the presets' and then the configuration's own.
+ */
+function resolveBase(
+  config: Config,
+  plugins: readonly Plugin[],
+  dialect: Dialect,
+): { result: ResolvedConfig; overrides: Override[] } {
+  const available = availablePresets(plugins);
   const result: ResolvedConfig = {
-    dialect: assumed,
+    dialect,
     rules: {},
     ignore: [],
     resolve: {},
     codeFormatters: [],
     vitepress: {},
   };
-  const tools = (entries: readonly CodeFormatter[] | false): CodeFormatter[] =>
-    entries === false
-      ? []
-      : entries.map((entry) => ({
-          ...entry,
-          languages: [...entry.languages],
-          args: [...entry.args],
-          ...(entry.frontMatter ? { frontMatter: [...entry.frontMatter] } : {}),
-          ...(entry.exclude ? { exclude: [...entry.exclude] } : {}),
-        }));
-  const overrides: NonNullable<Config["overrides"]>[number][] = [];
+  const overrides: Override[] = [];
   function merge(part: Readonly<Config>, chain: readonly string[]) {
     validateConfig(part);
     for (const name of typeof part.extends === "string" ? [part.extends] : (part.extends ?? [])) {
@@ -472,31 +535,11 @@ export function resolveConfig(options: ResolveConfigOptions = {}): ResolvedConfi
     if (part.vitepress) result.vitepress = { ...result.vitepress, ...part.vitepress };
     addRules(result.rules, part.rules);
     Object.assign(result.resolve, part.resolve);
-    if (part.codeFormatters !== undefined) result.codeFormatters = tools(part.codeFormatters);
+    if (part.codeFormatters !== undefined) result.codeFormatters = copiedTools(part.codeFormatters);
     for (const pattern of part.ignore ?? []) result.ignore.push(pattern);
     for (const override of part.overrides ?? []) overrides.push(override);
   }
   if (config.extends === undefined) merge(presets.recommended!, []);
   merge(config, []);
-  // minimatch reads a backslash in the path as a separator only on Windows, as
-  // ignore patterns and file selection do; elsewhere it is part of a name (#1000).
-  for (const override of overrides) {
-    if (override.files.some((pattern) => overridePattern(pattern)(path))) {
-      if (override.dialect) result.dialect = canonicalDialect(override.dialect);
-      if (override.vitepress) result.vitepress = { ...result.vitepress, ...override.vitepress };
-      addRules(result.rules, override.rules);
-      for (const [id, patch] of Object.entries(override.ruleUpdates ?? {})) {
-        const previous = Object.hasOwn(result.rules, id) ? result.rules[id]! : "off";
-        addRules(result.rules, {
-          [id]: [
-            patch.severity ?? (Array.isArray(previous) ? previous[0] : previous),
-            { ...(Array.isArray(previous) ? previous[1] : {}), ...patch.options },
-          ],
-        });
-      }
-      if (override.codeFormatters !== undefined)
-        result.codeFormatters = tools(override.codeFormatters);
-    }
-  }
-  return result;
+  return { result, overrides };
 }

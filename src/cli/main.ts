@@ -8,7 +8,8 @@ import { formatWithCode } from "../code/format.js";
 import { loadCompetitorConfig } from "../config/competitors.js";
 import type { ConversionReport } from "../config/convert.js";
 import { prepare } from "../core/rule-registry.js";
-import { loadConfig, searchConfig, configFiles } from "../config/load.js";
+import { loadConfig, loadConfigWithoutFile, searchConfig, configFiles } from "../config/load.js";
+import { adjust, listed, presetNames, ruleChange, type RuleChange } from "./settings.js";
 import { dialectAliases, dialects, resolveConfig } from "../config/resolve.js";
 import { isIgnoredInput, skippedMessage } from "../workspace/files.js";
 import { replacementFailure, replacementProblem, writeFormatted } from "../workspace/writes.js";
@@ -22,7 +23,12 @@ import type { Config, Diagnostic, DialectName, Plugin } from "../core/types.js";
 
 interface Flags {
   competitorConfig?: boolean;
-  config?: string;
+  /** False with `--no-config`. */
+  config?: string | false;
+  configInline?: string;
+  configStdin?: boolean;
+  extends?: string[];
+  rule?: RuleChange[];
   root?: string;
   dialect?: DialectName;
   json?: boolean;
@@ -79,11 +85,39 @@ const dialectList = dialects
     return aliases.length ? `${dialect} (alias: ${aliases.join(", ")})` : dialect;
   })
   .join(", ");
+/**
+ * The options given that choose the whole configuration, in the order given.
+ * `--config <file>` and `--no-config` set the same value, the last one given,
+ * so their events tell them apart. The process parses one command line.
+ */
+const sources = new Set<string>();
 /** The options that choose the configuration, the workspace, and the dialect. */
 function workspaceOptions(command: Command): Command {
   return command
     .option(...configOption)
+    .option(
+      "--no-config",
+      "Use the defaults: no configuration file, and no markdownlint or Prettier settings",
+    )
+    .option(
+      "--config-inline <document>",
+      'Use this YAML or JSON configuration instead of searching for one, as in "{extends: [recommended, github]}"',
+    )
+    .option(
+      "--config-stdin",
+      "Read a YAML or JSON configuration from stdin instead of searching for one",
+    )
     .option(...competitorOption)
+    .option(
+      "--extends <presets>",
+      "Replace the configuration's presets: names separated by commas (repeatable)",
+      presetNames,
+    )
+    .option(
+      "--rule <setting>",
+      "Change a rule before the configuration's overrides apply: <id>=<severity> or <id>.<option>=<value> (repeatable)",
+      ruleChange,
+    )
     .option(
       "--root <directory>",
       "Workspace root (default: the configuration file's directory; without one, the Git repository or vault where the search stopped, else the current directory)",
@@ -96,7 +130,11 @@ function workspaceOptions(command: Command): Command {
           throw new InvalidArgumentError(`The dialects are ${dialectList}.`);
         return value as DialectName;
       },
-    );
+    )
+    .on("option:config", () => sources.add("--config"))
+    .on("option:no-config", () => sources.add("--no-config"))
+    .on("option:config-inline", () => sources.add("--config-inline"))
+    .on("option:config-stdin", () => sources.add("--config-stdin"));
 }
 function common(command: Command): Command {
   return (
@@ -131,35 +169,100 @@ function common(command: Command): Command {
   );
 }
 /**
- * The configuration and workspace root that the options name. `--dialect` is
- * applied to a copy, because an .mjs configuration may export a frozen object.
+ * The options of a subcommand and of the commands above it, as
+ * `optsWithGlobals` gives them, with each repeatable configuration option
+ * collected from every level, outermost first, where `optsWithGlobals` keeps
+ * only the outermost level's.
+ */
+function nestedFlags<T extends Flags>(command: Command): T {
+  const levels: Command[] = [];
+  for (let level: Command | null = command; level; level = level.parent) levels.unshift(level);
+  const flags = command.optsWithGlobals<T>();
+  const extended = levels.flatMap((level) => level.opts<Flags>().extends ?? []);
+  const rules = levels.flatMap((level) => level.opts<Flags>().rule ?? []);
+  return {
+    ...flags,
+    ...(extended.length ? { extends: extended } : {}),
+    ...(rules.length ? { rule: rules } : {}),
+  };
+}
+/** The text on stdin, which must be UTF-8. */
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  try {
+    return decodeText(Buffer.concat(chunks), "stdin");
+  } catch (error) {
+    if (error instanceof NotUtf8Error)
+      throw new Error(`stdin is not UTF-8 text (${error.reason})`, { cause: error });
+    throw error;
+  }
+}
+/**
+ * The configuration and workspace root that the options name: one source of
+ * the whole configuration, then the adjustments of `--extends`, `--dialect`,
+ * and `--rule`. They are applied to a copy, because an .mjs configuration may
+ * export a frozen object. `commandLine` holds what the command line set, for
+ * `config explain`.
  */
 async function workspace(flags: Flags) {
+  if (sources.size > 1)
+    throw new Error(
+      `${listed([...sources])} cannot be combined: each chooses the whole configuration.`,
+    );
   // Without this check the first thing to fail would be the search for a
   // configuration file in the root, with a message about a file the user never named.
   if (flags.root !== undefined) await checkRoot(flags.root);
-  const loaded = await loadConfig(
-    path.resolve(flags.root ?? "."),
-    flags.config,
-    flags.competitorConfig,
-    flags.root,
-  );
+  const start = path.resolve(flags.root ?? ".");
+  const document =
+    flags.configInline !== undefined
+      ? { name: "--config-inline", text: flags.configInline }
+      : flags.configStdin
+        ? { name: "--config-stdin", text: await readStdin() }
+        : undefined;
+  const loaded =
+    document || flags.config === false
+      ? await loadConfigWithoutFile(start, document, flags.root)
+      : await loadConfig(start, flags.config, flags.competitorConfig, flags.root);
   // Notices about the run, not findings: --quiet leaves them out, as it leaves out warnings.
   if (loaded.conversion && !flags.quiet)
     for (const line of competitorNotices(loaded.conversion, loaded.root))
       process.stderr.write(`mdrefine: ${line}\n`);
-  const config = flags.dialect ? { ...loaded.config, dialect: flags.dialect } : loaded.config;
+  const adjusted = adjust(
+    loaded.config,
+    {
+      ...(flags.extends ? { extends: flags.extends } : {}),
+      ...(flags.dialect ? { dialect: flags.dialect } : {}),
+      ...(flags.rule ? { rules: flags.rule } : {}),
+    },
+    loaded.plugins,
+  );
+  if (!flags.quiet)
+    for (const line of adjusted.notices) process.stderr.write(`mdrefine: ${line}\n`);
+  const { config } = adjusted;
   const converted = loaded.conversion?.sources.map((file) => fromRoot(loaded.root, file));
   configuration = {
     config,
     plugins: loaded.plugins,
     ...(loaded.file
-      ? { name: `in ${flags.config ?? loaded.file}` }
-      : converted?.length
-        ? { name: `converted from ${converted.join(", ")}` }
-        : {}),
+      ? { name: `in ${flags.config || loaded.file}` }
+      : document
+        ? { name: `in ${document.name}` }
+        : converted?.length
+          ? { name: `converted from ${converted.join(", ")}` }
+          : {}),
   };
-  return { ...loaded, config };
+  const commandLine = {
+    ...(document ? { document: loaded.config } : {}),
+    ...(flags.extends ? { extends: flags.extends } : {}),
+    ...(flags.dialect ? { dialect: flags.dialect } : {}),
+    ...(Object.keys(adjusted.rules).length ? { rules: adjusted.rules } : {}),
+  };
+  return {
+    ...loaded,
+    config,
+    ...(Object.keys(commandLine).length ? { commandLine } : {}),
+  };
 }
 /** The configuration of the run, to name in an error that it causes later. */
 let configuration: { config: Config; plugins: Plugin[]; name?: string } | undefined;
@@ -287,6 +390,10 @@ async function run(mode: "lint" | "format", inputs: string[], flags: Flags) {
   }
   if (inputs.includes("-") && flags.exclude?.length)
     throw new Error("--exclude cannot be combined with stdin.");
+  if (inputs.includes("-") && flags.configStdin)
+    throw new Error(
+      "--config-stdin reads the configuration from stdin, so the document cannot come from there too.",
+    );
   const { root, ...loaded } = await workspace(flags);
   const stdin = inputs.includes("-");
   if (stdin && (inputs.length !== 1 || flags.write))
@@ -300,16 +407,8 @@ async function run(mode: "lint" | "format", inputs: string[], flags: Flags) {
   if (stdin) {
     const name = await workspacePath(root, flags.stdinFilepath ?? path.join(root, "stdin.md"));
     if (name === undefined) throw new Error("--stdin-filepath must be within the workspace.");
-    const chunks: Buffer[] = [];
-    for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-    try {
-      documents = { [name]: decodeText(Buffer.concat(chunks), "stdin") };
-    } catch (error) {
-      // There is no file to report it for, and nothing else to process.
-      if (error instanceof NotUtf8Error)
-        throw new Error(`stdin is not UTF-8 text (${error.reason})`, { cause: error });
-      throw error;
-    }
+    // There is no file to report text that is not UTF-8 for, and nothing else to process.
+    documents = { [name]: await readStdin() };
   }
   // Paths on the command line are relative to the working directory, and no
   // path selects the whole workspace; stdin is the only document then. Ignore
@@ -578,7 +677,7 @@ Exit codes: 0 complete with no findings; 1 complete with unreachable documents;
 Example: mdrefine audit reachability --entry README.md --entry docs/index.md --json`,
   )
   .action(async (_flags: unknown, command: Command) => {
-    const flags = command.optsWithGlobals<Flags & { entry: string[] }>();
+    const flags = nestedFlags<Flags & { entry: string[] }>(command);
     const { root, config, plugins } = await workspace(flags);
     const report = await auditReachability({
       root,
@@ -624,8 +723,8 @@ workspaceOptions(
     .description("Print, as JSON, the configuration in effect for one document")
     .argument("<file>", "The document, which need not exist"),
 ).action(async (file: string, _flags: unknown, command: Command) => {
-  const flags = command.optsWithGlobals<Flags>();
-  const { root, config, plugins, conversion, file: source } = await workspace(flags);
+  const flags = nestedFlags(command);
+  const { root, config, plugins, conversion, commandLine, file: source } = await workspace(flags);
   const name = await workspacePath(root, file);
   if (name === undefined) throw new Error(`Input is outside the workspace: ${file}`);
   // The search for the document's vault starts from the root's real path too.
@@ -636,6 +735,7 @@ workspaceOptions(
         root,
         config: source ?? null,
         ...(conversion ? { conversion } : {}),
+        ...(commandLine ? { commandLine } : {}),
         path: name,
         effective: resolveConfig({
           config,
@@ -665,13 +765,18 @@ configCommand
     // Conversion reads only competitor configurations, so they would do nothing here.
     const inherited = command.parent!.opts<Flags>();
     const misplaced = [
-      inherited.config !== undefined && "--config",
+      typeof inherited.config === "string" && "--config",
+      inherited.config === false && "--no-config",
+      inherited.configInline !== undefined && "--config-inline",
+      inherited.configStdin && "--config-stdin",
+      inherited.extends && "--extends",
+      inherited.rule && "--rule",
       inherited.dialect !== undefined && "--dialect",
       inherited.competitorConfig === false && "--no-competitor-config",
     ].filter(Boolean);
     if (misplaced.length)
       throw new Error(
-        `config convert does not take ${misplaced.join(", ")}: it reads only markdownlint and Prettier configurations. --config, --dialect, and --no-competitor-config are options of config explain.`,
+        `config convert does not take ${misplaced.join(", ")}: it reads only markdownlint and Prettier configurations. The options that choose or change the configuration belong to config explain.`,
       );
     const flags = command.optsWithGlobals<Flags>();
     if (flags.root !== undefined) await checkRoot(flags.root);
@@ -731,7 +836,8 @@ program
     if (flags.root !== undefined) await checkRoot(flags.root);
     const loaded = await loadConfig(
       path.resolve(flags.root ?? "."),
-      flags.config,
+      // `rules` has no --no-config.
+      flags.config || undefined,
       flags.competitorConfig,
     );
     const { plugins } = loaded;
@@ -764,7 +870,8 @@ Exit codes: 0 no errors; 1 errors, or more warnings than --max-warnings;
 Examples:
   mdrefine lint                      Report the findings in every document
   mdrefine lint docs README.md       Only these paths
-  mdrefine lint --max-warnings 0     Also fail on warnings`,
+  mdrefine lint --max-warnings 0     Also fail on warnings
+  mdrefine lint --no-config          The defaults, ignoring configuration files`,
   format: `
 ${selection}
 Stdin prints the formatted document unless --check or --diff is given.
@@ -779,7 +886,9 @@ Examples:
   mdrefine format                    Check every document and show the diff
   mdrefine format --write            Apply the changes
   mdrefine format --check            List the documents that would change
-  mdrefine format --stdin-filepath a.md  Format stdin as a.md`,
+  mdrefine format --stdin-filepath a.md  Format stdin as a.md
+  mdrefine format --extends recommended,github  Use only these presets
+  mdrefine format --rule style/wrap.width=100   Wrap at 100 columns`,
   rules: `
 Exit codes: 0 success; 2 usage or configuration failure.
 

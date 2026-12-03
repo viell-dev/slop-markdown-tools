@@ -4,7 +4,9 @@ One configuration controls both `lint` and `format`. Without an mdrefine
 configuration file, the settings of a markdownlint or Prettier configuration
 apply, [converted](#fallback-to-markdownlint-and-prettier); without one of those
 either, the `recommended` preset applies. Either way, the dialect is
-[assumed](dialects.md#the-assumed-dialect).
+[assumed](dialects.md#the-assumed-dialect). The command line can also give the
+configuration or change some of its settings without a file; see [settings on
+the command line](#settings-on-the-command-line).
 
 ## Configuration files
 
@@ -12,7 +14,9 @@ The file is named `mdrefine.config.jsonc`, `mdrefine.config.json`,
 `mdrefine.config.mjs`, `mdrefine.config.js`, or `mdrefine.config.cjs`. The CLI
 finds it this way:
 
-1. `--config` names the file; nothing is searched.
+1. `--config` names the file; nothing is searched. `--no-config`,
+   `--config-inline`, and `--config-stdin` use no file; see [choose the
+   configuration](#choose-the-configuration).
 2. Otherwise, it starts in the directory that `--root` names, or else the
    current directory.
 3. It looks in that directory and then in each one above, and stops at the first
@@ -38,9 +42,9 @@ When no mdrefine configuration is found, the CLI converts the markdownlint and
 Prettier configurations that the same search finds, in memory, and uses the
 result in place of the `recommended` preset. The result uses no preset: it
 enables what those tools check. `--no-competitor-config` turns this fallback
-off; an explicit `--config` also bypasses it. Converted ignores, file selections
-and overrides use the [workspace root](cli.md#the-workspace-root), including an
-explicit `--root`. The Node API's
+off; the options that [choose the configuration](#choose-the-configuration) also
+bypass it. Converted ignores, file selections and overrides use the [workspace
+root](cli.md#the-workspace-root), including an explicit `--root`. The Node API's
 `loadConfig(start, explicit, competitorFallback, workspaceRoot)` accepts `false`
 as its third argument to turn the fallback off, and an optional fourth argument
 to set the workspace root. Portable `convertConfig({ markdownlint, prettier })`
@@ -203,7 +207,8 @@ exit with code `1`; warnings do so only beyond `--max-warnings`.
 `dialect` sets the dialect of every document, and an override can set another
 for some of them. `codeberg` is accepted as another name for `forgejo`.
 `--dialect` on the command line replaces the dialect of the configuration and
-its presets, though not one set by a matching override. When neither the
+its presets, though not one set by a matching override; the other [settings on
+the command line](#change-settings) apply at the same point. When neither the
 configuration, its presets and overrides, nor `--dialect` names one, the dialect
 is [assumed](dialects.md#the-assumed-dialect).
 
@@ -477,6 +482,107 @@ parsed HTML node; it does not hide directives in later Markdown blocks.
 line between it and a Vue component. Comments within an opaque component or
 literal VitePress block do not control rules.
 
+## Settings on the command line
+
+The command line can supply the whole configuration without a file, or change a
+few settings of the configuration in effect. `npx mdrefine` then works with the
+settings you want in any project, or on a single file, and a script can carry
+its own settings:
+
+```sh
+npx mdrefine format --write --extends recommended,github --rule style/wrap.width=100
+npx mdrefine lint --no-config notes/draft.md
+npx mdrefine lint --config-inline "{extends: [recommended, github], rules: {style/emphasis: off}}"
+generate-settings | npx mdrefine format --write --config-stdin
+```
+
+### Choose the configuration
+
+These options each choose the whole configuration, and combining two of them is
+an error:
+
+| Option                       | Configuration                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| None of these                | The file that the [search](#configuration-files) finds, or the [fallback](#fallback-to-markdownlint-and-prettier) |
+| `--config <file>`            | That file                                                                                                         |
+| `--config-inline <document>` | The configuration that the document holds                                                                         |
+| `--config-stdin`             | The configuration that the document read from stdin holds                                                         |
+| `--no-config`                | None: the defaults, as in a directory without any configuration                                                   |
+
+A configuration from the command line replaces any that the search would find;
+it is never merged with one. A document holds the same settings as a
+configuration file, in YAML or JSON. Like a file, a document without `extends`
+starts from `recommended`, so `--config-inline "{}"` has the same effect as
+`--no-config`. `--no-config`, `--config-inline`, and `--config-stdin` look for
+no configuration file and convert no markdownlint or Prettier settings. The
+[workspace root](cli.md#the-workspace-root) is then found as without a
+configuration file: the Git repository or Obsidian vault where the upward search
+stops, else the current directory, unless `--root` names it. The patterns of the
+document's `overrides` and `ignore` match paths from that root.
+
+YAML's flow style, which looks like JSON without the double quotes around names
+and words, survives shells that remove double quotes from an argument. On
+Windows, npm's `.cmd` launchers and Windows PowerShell 5.1 do:
+
+```sh
+npx mdrefine lint --config-inline "{rules: {style/wrap: [warn, {width: 100}]}}"
+```
+
+JSON is YAML too. A document that starts as a JSON object, with a quoted name or
+a comment after the opening brace, is read as JSONC, as a `.jsonc` file is, so
+its errors name the JSON syntax. A YAML name that holds a colon, such as
+`width:100` in JSON that lost its quotes, is an error, since YAML needs a space
+after the colon. A document is YAML 1.2, so a `%YAML 1.1` directive, under which
+`off` would read as false, is an error, and so is an alias inside the node that
+it names, whose value would never end. A document cannot name `plugins`, which
+load from a configuration file's directory; use `--config` for them. It can set
+everything else, code formatters included. `--config-stdin` cannot be combined
+with a document read from [stdin](cli.md#read-from-stdin).
+
+### Change settings
+
+`--extends`, `--rule`, and `--dialect` change the configuration from any of
+these sources, including the fallback's:
+
+- `--extends <presets>` replaces the configuration's `extends`. Separate the
+  presets with commas, repeat the option, or both:
+  `--extends recommended,github` is the same as
+  `--extends recommended --extends github`. Like `extends`, it replaces the
+  default `recommended`, so `--extends github` alone starts from `github`, and
+  `--extends ""` from no preset.
+- `--rule <id>=<severity>` sets a rule's severity and keeps its options.
+  `--rule <id>.<option>=<value>` sets one option and keeps the severity and the
+  other options, as an override's [`ruleUpdates`](#overrides) does. Repeat it to
+  change more; each applies to the result of the ones before it. A plugin's rule
+  ID can hold a dot, so the longest rule ID that the text before `=` starts with
+  names the rule: `--rule example/some.rule=off` turns off `example/some.rule`
+  when that rule exists, and otherwise sets the option `rule` of `example/some`.
+- `--dialect <dialect>` replaces the [dialect](#dialect).
+
+They apply after the presets and the configuration's own settings, and before
+its [overrides](#overrides), so the settings that a project made for some of its
+files keep applying to them. With this configuration,
+`npx mdrefine format --write --rule style/wrap.width=100` wraps every document
+at 100 columns except the changelog, which is not wrapped:
+
+```jsonc
+{
+  "overrides": [{ "files": ["CHANGELOG.md"], "rules": { "style/wrap": "off" } }],
+}
+```
+
+An option's value is a number, `true`, `false`, or `null` as written. Text that
+starts with `"`, `'`, `[`, or `{` and reads as YAML is that string, list, or
+mapping, as in `--rule "example/rule.names=[a, b]"`. Anything else is the text
+as written, so `--rule style/list-marker.marker=*` needs no quotes; quote a
+string that would read as something else, as in
+`--rule "example/rule.pattern='[a-z]+'"`.
+
+An unknown preset or rule, a severity other than `off`, `warn`, or `error`, and
+options that an enabled rule does not accept are errors that name the option. An
+option set for a rule that stays off takes effect only where an override turns
+the rule on, and a notice on stderr says so.
+
 ## Inspect the result
 
 `config explain` prints, as JSON, the configuration in effect for one document:
@@ -490,8 +596,13 @@ inside the workspace.
 npx mdrefine config explain notes/example.md
 ```
 
-It reads `--config`, `--no-competitor-config`, `--root`, and `--dialect`, before
-or after `explain`. When the settings come from the
+It reads the options that [choose](#choose-the-configuration) and
+[change](#change-settings) the configuration, `--no-competitor-config`, and
+`--root`, before or after `explain`. When the settings come from the
 [fallback](#fallback-to-markdownlint-and-prettier), the JSON also has a
 `conversion` object, with the converted settings, the files used and not used,
 and what was not carried over; see [fallback notices](cli.md#fallback-notices).
+When the command line gives or changes settings, the JSON also has a
+`commandLine` object: the `document` of `--config-inline` or `--config-stdin`,
+the `extends` of `--extends`, the `dialect` of `--dialect`, and the `rules` that
+`--rule` set, as they stand before the overrides apply.

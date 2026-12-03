@@ -157,6 +157,14 @@ file is still worth creating: it enables the rules for your renderer and makes
 the dialect explicit. `npx mdrefine config convert --write` creates one from the
 markdownlint or Prettier settings.
 
+To try settings without a file, or to ignore the workspace's settings, give them
+on the [command line](configuration.md#settings-on-the-command-line):
+
+```sh
+npx mdrefine format --extends recommended,github --rule style/wrap.width=100
+npx mdrefine lint --no-config notes/draft.md
+```
+
 ## Change a rule
 
 Change a rule under `rules`:
