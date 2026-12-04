@@ -9,6 +9,14 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## Unreleased
+
+### Fixed
+
+- Read a `.gitignore` line that ends in two carriage returns, and a byte order
+  mark at the start of any line but the first, as Git does, with ignore 7.0.17
+  ([#1036](https://github.com/viell-dev/slop-markdown-tools/pull/1036)).
+
 ## 0.9.0 - 2026-12-04
 
 [What's new in
