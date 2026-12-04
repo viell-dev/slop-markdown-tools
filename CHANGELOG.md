@@ -27,6 +27,13 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   cells differently in such text
   ([#987](https://github.com/viell-dev/slop-markdown-tools/pull/987)).
 
+### Fixed
+
+- Read a `"__proto__"` name in a JSON or JSONC configuration file as a setting
+  of that name, which is refused as unknown, rather than as the prototype of its
+  object, whose contents were then read as inherited settings
+  ([#1030](https://github.com/viell-dev/slop-markdown-tools/issues/1030)).
+
 ### Maintenance
 
 - Give the test harness's workspace cleanup 30 seconds and report a slow

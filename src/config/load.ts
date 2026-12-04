@@ -2,8 +2,8 @@ import { access, constants, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
-import { parse, printParseErrorCode } from "jsonc-parser";
-import type { ParseError } from "jsonc-parser";
+import { parseTree, printParseErrorCode } from "jsonc-parser";
+import type { Node, ParseError, ParseOptions } from "jsonc-parser";
 import { parseDocument, visit } from "yaml";
 import type { Config, Plugin } from "../core/types.js";
 import { configProblem, validateConfig } from "./resolve.js";
@@ -78,6 +78,32 @@ function syntaxProblem(text: string, error: ParseError): string {
   if (code === "InvalidSymbol")
     return `${JSON.stringify(text.slice(error.offset, error.offset + Math.min(error.length, 40)))} is not valid JSON here`;
   return syntaxProblems[code] ?? code;
+}
+/**
+ * The value of JSONC text, read as jsonc-parser's `parse` reads it, except that
+ * every name becomes an own property. `parse` assigns them, so a `"__proto__"`
+ * name would replace the object's prototype instead of holding a value.
+ */
+function jsonValue(text: string, errors: ParseError[], options: ParseOptions): unknown {
+  const tree = parseTree(text, errors, options);
+  return tree && treeValue(tree);
+}
+function treeValue(node: Node): unknown {
+  if (node.type === "array") return (node.children ?? []).map(treeValue);
+  if (node.type !== "object") return node.value as unknown;
+  const value: Record<string, unknown> = {};
+  for (const property of node.children ?? []) {
+    const [name, item] = property.children ?? [];
+    // A later duplicate replaces an earlier one, as with `parse`.
+    if (name && item)
+      Object.defineProperty(value, name.value as string, {
+        value: treeValue(item),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+  }
+  return value;
 }
 /**
  * Shared directory walk for conversion and ordinary configuration loading.
@@ -196,7 +222,7 @@ export async function loadConfig(
       // RFC 8259 lets a parser ignore a byte order mark, which some Windows
       // programs write at the start of a UTF-8 file; error offsets count after it.
       const json = splitByteOrderMark(text)[1];
-      value = parse(json, errors, {
+      value = jsonValue(json, errors, {
         allowTrailingComma: true,
         disallowComments: file.endsWith(".json"),
       });
@@ -319,7 +345,7 @@ function configText(text: string, name: string): unknown {
   // A quoted name or a comment after the opening brace.
   if (/^\s*\{\s*(?:"|\/[/*])/.test(source)) {
     const errors: ParseError[] = [];
-    const value: unknown = parse(source, errors, { allowTrailingComma: true });
+    const value = jsonValue(source, errors, { allowTrailingComma: true });
     const [first] = errors;
     if (first) {
       const { line, column } = position(source, first.offset);

@@ -127,6 +127,22 @@ describe("paths and configuration files that cannot be used", () => {
       ["lint", "--config", "comment.json"],
       "Invalid JSON configuration in comment.json at line 2, column 23: a .json file cannot hold comments; name it .jsonc to keep them",
     );
+    // A "__proto__" name is a setting like any other, at any depth, not the object's prototype.
+    const names = await fixture({
+      "top.json": '{ "__proto__": { "rules": { "style/emphasis": "off" }, "dialect": "gitlab" } }',
+      "rule.jsonc": '{ "rules": { "__proto__": "warn" } }',
+      "option.json": '{ "rules": { "style/wrap": ["warn", { "__proto__": { "width": 30 } }] } }',
+      "update.json":
+        '{ "overrides": [{ "files": ["*.md"], "ruleUpdates": { "__proto__": { "severity": "off" } } }] }',
+      "note.md": "A note.\n",
+    });
+    for (const [file, message] of [
+      ["top.json", 'unknown setting "__proto__"'],
+      ["rule.jsonc", "Unknown rule: __proto__"],
+      ["option.json", 'Invalid options for style/wrap: unknown option "__proto__"'],
+      ["update.json", "Unknown rule: __proto__"],
+    ])
+      fails(names, ["lint", "--config", file!], `Invalid configuration in ${file!}: ${message!}`);
     // A folder with the name of a configuration file is found, and is not one.
     const folder = await fixture({ "note.md": "A note.\n" });
     await mkdir(path.join(folder, "mdrefine.config.jsonc"));
