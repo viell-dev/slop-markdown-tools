@@ -528,6 +528,17 @@ Windows, npm's `.cmd` launchers and Windows PowerShell 5.1 do:
 npx mdrefine lint --config-inline "{rules: {style/wrap: [warn, {width: 100}]}}"
 ```
 
+Keep a `--config-inline` document on one line, in flow style as above. On
+Windows, npm's `.cmd` launchers, which `npx` runs, pass an argument only up to
+its first line break, so a document of several lines would be cut short. Pipe a
+longer document to `--config-stdin` instead. A configuration file is still JSON,
+JSONC, or JavaScript, and `--config` refuses a `.yaml` or `.yml` file; pipe that
+to `--config-stdin` too:
+
+```sh
+cat settings.yaml | npx mdrefine lint --config-stdin
+```
+
 JSON is YAML too. A document that starts as a JSON object, with a quoted name or
 a comment after the opening brace, is read as JSONC, as a `.jsonc` file is, so
 its errors name the JSON syntax. A YAML name that holds a colon, such as
@@ -583,6 +594,18 @@ options that an enabled rule does not accept are errors that name the option. An
 option set for a rule that stays off takes effect only where an override turns
 the rule on, and a notice on stderr says so.
 
+With the [fallback](#fallback-to-markdownlint-and-prettier), a rule that these
+options turn on and that converts from no markdownlint or Prettier setting
+reports as it does with an mdrefine configuration, at the severity given. A
+severity that `--rule` gives holds too, where the fallback would report a
+Prettier preference as a warning. A rule converted from markdownlint still
+follows markdownlint's
+[comments](integrations.md#configuration-conversion-and-fallback):
+`markdownlint-disable` turns it off where it turns off the markdownlint check,
+and a `markdownlint-configure-file` comment that changes a check's settings
+replaces the command line's changes to the rules converted from that check in
+that document. The command line's changes to other rules still apply there.
+
 ## Inspect the result
 
 `config explain` prints, as JSON, the configuration in effect for one document:
@@ -605,4 +628,5 @@ and what was not carried over; see [fallback notices](cli.md#fallback-notices).
 When the command line gives or changes settings, the JSON also has a
 `commandLine` object: the `document` of `--config-inline` or `--config-stdin`,
 the `extends` of `--extends`, the `dialect` of `--dialect`, and the `rules` that
-`--rule` set, as they stand before the overrides apply.
+`--rule` set, as they stand before the overrides apply. Settings that `lint`
+would refuse for the document, such as an unknown rule, are an error here too.

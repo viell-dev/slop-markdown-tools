@@ -11,7 +11,7 @@ import { prepare } from "../core/rule-registry.js";
 import { loadConfig, loadConfigWithoutFile, searchConfig, configFiles } from "../config/load.js";
 import { adjust, listed, presetNames, ruleChange, type RuleChange } from "./settings.js";
 import { dialectAliases, dialects, resolveConfig } from "../config/resolve.js";
-import { isIgnoredInput, skippedMessage } from "../workspace/files.js";
+import { isIgnoredInput, OutsideWorkspace, skippedMessage } from "../workspace/files.js";
 import { replacementFailure, replacementProblem, writeFormatted } from "../workspace/writes.js";
 import { assumedDialect, checkRoot, discoverFrom } from "../workspace/discovery.js";
 import { enclosingVault } from "../workspace/vault.js";
@@ -172,7 +172,10 @@ function common(command: Command): Command {
  * The options of a subcommand and of the commands above it, as
  * `optsWithGlobals` gives them, with each repeatable configuration option
  * collected from every level, outermost first, where `optsWithGlobals` keeps
- * only the outermost level's.
+ * only the outermost level's. Of another option given at two levels, the outer
+ * level's value wins. A command also reads its own options after a
+ * subcommand's name, though, so in `config --dialect gitea explain --dialect
+ * obsidian` both belong to `config`, and the later one wins.
  */
 function nestedFlags<T extends Flags>(command: Command): T {
   const levels: Command[] = [];
@@ -199,6 +202,24 @@ async function readStdin(): Promise<string> {
   }
 }
 /**
+ * `error`, with a hint where `--config-inline` is one line that ends in a name
+ * without a value: on Windows, npm's .cmd launchers, which npx runs, pass an
+ * argument only up to its first line break.
+ */
+function cutOff(error: unknown, document: { name: string; text: string } | undefined): unknown {
+  if (
+    !(error instanceof Error) ||
+    document?.name !== "--config-inline" ||
+    /[\r\n]/.test(document.text) ||
+    !/:\s*$/.test(document.text)
+  )
+    return error;
+  return new Error(
+    `${error.message} (if the document had more lines, they were cut off: write it on one line, as in "{rules: {style/wrap: warn}}", or pipe it to --config-stdin)`,
+    { cause: error },
+  );
+}
+/**
  * The configuration and workspace root that the options name: one source of
  * the whole configuration, then the adjustments of `--extends`, `--dialect`,
  * and `--rule`. They are applied to a copy, because an .mjs configuration may
@@ -209,6 +230,11 @@ async function workspace(flags: Flags) {
   if (sources.size > 1)
     throw new Error(
       `${listed([...sources])} cannot be combined: each chooses the whole configuration.`,
+    );
+  // Only the command line's own documents are YAML; a file would fail as invalid JSON.
+  if (typeof flags.config === "string" && /\.ya?ml$/i.test(flags.config))
+    throw new Error(
+      `--config reads JSON, JSONC, or JavaScript, not YAML: ${flags.config} (pipe a YAML configuration to --config-stdin)`,
     );
   // Without this check the first thing to fail would be the search for a
   // configuration file in the root, with a message about a file the user never named.
@@ -222,7 +248,9 @@ async function workspace(flags: Flags) {
         : undefined;
   const loaded =
     document || flags.config === false
-      ? await loadConfigWithoutFile(start, document, flags.root)
+      ? await loadConfigWithoutFile(start, document, flags.root).catch((error: unknown) => {
+          throw cutOff(error, document);
+        })
       : await loadConfig(start, flags.config, flags.competitorConfig, flags.root);
   // Notices about the run, not findings: --quiet leaves them out, as it leaves out warnings.
   if (loaded.conversion && !flags.quiet)
@@ -361,6 +389,12 @@ async function workspacePath(root: string, file: string): Promise<string | undef
     .join("/");
   return name === ".." || name.startsWith("../") || path.isAbsolute(name) ? undefined : name;
 }
+/** The refusal of an input outside the workspace, with the root and the option that chooses another. */
+function outsideWorkspace(input: string, root: string): Error {
+  return new Error(
+    `Input is outside the workspace: ${input} (the workspace root is ${root}; --root chooses another)`,
+  );
+}
 /** The library's diagnostics for a document that it could not process as configured. */
 const failures = new Set(["engine/unsafe-format", "engine/rule-error", "engine/code-formatter"]);
 interface Report {
@@ -425,7 +459,9 @@ async function run(mode: "lint" | "format", inputs: string[], flags: Flags) {
     },
     process.cwd(),
     flags.stdinFilepath !== undefined,
-  );
+  ).catch((error: unknown) => {
+    throw error instanceof OutsideWorkspace ? outsideWorkspace(error.input, root) : error;
+  });
   // Skipped inputs and stdin already say what happened, and JSON reports an empty
   // file list; the notice explains only a selection that silently came up empty.
   if (
@@ -726,7 +762,7 @@ workspaceOptions(
   const flags = nestedFlags(command);
   const { root, config, plugins, conversion, commandLine, file: source } = await workspace(flags);
   const name = await workspacePath(root, file);
-  if (name === undefined) throw new Error(`Input is outside the workspace: ${file}`);
+  if (name === undefined) throw outsideWorkspace(file, root);
   // The search for the document's vault starts from the root's real path too.
   const actual = await realpath(root).catch(() => root);
   process.stdout.write(
@@ -737,12 +773,13 @@ workspaceOptions(
         ...(conversion ? { conversion } : {}),
         ...(commandLine ? { commandLine } : {}),
         path: name,
-        effective: resolveConfig({
+        // Checked as lint and format check it, so that what they refuse fails here too.
+        effective: prepare({
           config,
           path: name,
           plugins,
           defaultDialect: assumedDialect(await enclosingVault(path.join(actual, name))),
-        }),
+        }).config,
       },
       null,
       2,

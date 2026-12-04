@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fixture, run } from "../support/cli.js";
-import { parseExplanation } from "../support/json.js";
+import { parseExplanation, parseReport } from "../support/json.js";
 
 /** The configuration in effect for `file`, as `config explain` prints it from `cwd`. */
 function explain(cwd: string, file: string, args: string[], input?: string) {
@@ -230,6 +230,73 @@ export default {name:"local",rules:{some:rule(${schema("size")}),"some.rule":rul
   });
 });
 
+describe("the markdownlint fallback", () => {
+  /** Where `rule` reports in each document, and at what severity, with `args`. */
+  function findings(root: string, rule: string, args: string[]) {
+    const result = run(root, ["lint", "--json", ...args]);
+    expect(result.status, result.stderr).toBeLessThan(2);
+    return Object.fromEntries(
+      parseReport(result.stdout).files.map((file) => [
+        file.path,
+        file.diagnostics
+          .filter((item) => item.rule === rule)
+          .map((item) => `${item.line}:${item.column} ${item.severity}`),
+      ]),
+    );
+  }
+  it("reports the rules that --rule and --extends turn on", async () => {
+    // markdownlint's MD013 converts to content/line-length, which leaves paragraphs alone.
+    const root = await fixture({
+      ".markdownlint.json": '{ "MD013": { "line_length": 50 } }',
+      "note.md": `# Note\n\n${long}`,
+    });
+    expect(findings(root, "style/wrap", [])).toEqual({ "note.md": [] });
+    // With the severity given, as without the fallback.
+    expect(findings(root, "style/wrap", ["--rule", "style/wrap=error"])).toEqual({
+      "note.md": ["3:1 error"],
+    });
+    expect(findings(root, "style/wrap", ["--extends", "recommended"])).toEqual({
+      "note.md": ["3:1 warn"],
+    });
+    const explained = explain(root, "note.md", ["--rule", "style/wrap=error"]);
+    expect(explained.effective.rules["style/wrap"]).toEqual(["error", {}]);
+  });
+  it("keeps the severity that --rule gives a rule converted from Prettier", async () => {
+    const root = await fixture({
+      ".prettierrc.json": '{ "proseWrap": "always", "printWidth": 40 }',
+      "note.md": `# Note\n\n${long}`,
+    });
+    // The fallback reports Prettier's preferences as warnings.
+    expect(findings(root, "style/wrap", [])).toEqual({ "note.md": ["3:1 warn"] });
+    expect(findings(root, "style/wrap", ["--rule", "style/wrap=error"])).toEqual({
+      "note.md": ["3:1 error"],
+    });
+  });
+  it("keeps a change to a converted rule where comments convert the settings again", async () => {
+    const note = "An _a_ and *b* note.\n";
+    const root = await fixture({
+      ".markdownlint.json": '{ "MD049": { "style": "asterisk" } }',
+      "plain.md": `# Plain\n\n${note}`,
+      "other.md": `# Other\n\n<!-- markdownlint-disable MD013 -->\n\n${note}`,
+      "configured.md": `# Configured\n\n<!-- markdownlint-configure-file {"MD013": false} -->\n\n${note}`,
+      "disabled.md": `# Disabled\n\n<!-- markdownlint-disable MD049 -->\n\n${note}`,
+    });
+    expect(findings(root, "style/emphasis", [])).toEqual({
+      "configured.md": ["5:4 error", "5:6 error"],
+      "disabled.md": [],
+      "other.md": ["5:4 error", "5:6 error"],
+      "plain.md": ["3:4 error", "3:6 error"],
+    });
+    // The change applies in every document, and markdownlint-disable still turns the rule off.
+    expect(findings(root, "style/emphasis", ["--rule", "style/emphasis.marker=_"])).toEqual({
+      "configured.md": ["5:12 error", "5:14 error"],
+      "disabled.md": [],
+      "other.md": ["5:12 error", "5:14 error"],
+      "plain.md": ["3:12 error", "3:14 error"],
+    });
+  });
+});
+
 describe("configuration sources", () => {
   it("allows one of --config, --no-config, --config-inline, and --config-stdin", async () => {
     const root = await fixture({ "own.json": "{}", "note.md": "A note.\n" });
@@ -262,6 +329,15 @@ describe("configuration sources", () => {
       combined("--config and --config-stdin"),
       "{}",
     );
+  });
+  it("refuses a YAML file for --config, which reads JSON, JSONC, or JavaScript", async () => {
+    const root = await fixture({ "own.yaml": "rules: {}\n", "note.md": "A note.\n" });
+    for (const name of ["own.yaml", "missing.YML"])
+      fails(
+        root,
+        ["lint", "--config", name],
+        `--config reads JSON, JSONC, or JavaScript, not YAML: ${name} (pipe a YAML configuration to --config-stdin)`,
+      );
   });
   it("uses the defaults with --no-config, and finds the root as without a configuration", async () => {
     const root = await fixture({
@@ -341,6 +417,33 @@ overrides:
       'Invalid configuration in --config-inline: Invalid options for style/wrap: "width" must be at least 20',
     );
   });
+  it("checks the settings in config explain as lint does", async () => {
+    const root = await fixture({
+      "mdrefine.config.json":
+        '{ "overrides": [{ "files": ["sub/**"], "rules": { "style/wrapp": "warn" } }] }',
+      "note.md": "A note.\n",
+      "sub/note.md": "A note.\n",
+    });
+    for (const command of [["lint"], ["config", "explain"]]) {
+      fails(
+        root,
+        [...command, "note.md", "--config-inline", "{extends: [], rules: {style/wrapp: warn}}"],
+        "Invalid configuration in --config-inline: Unknown rule: style/wrapp",
+      );
+      fails(
+        root,
+        [...command, "note.md", "--config-inline", "{rules: {style/wrap: [warn, {bogus: 1}]}}"],
+        'Invalid configuration in --config-inline: Invalid options for style/wrap: unknown option "bogus"',
+      );
+      // An override's setting fails only for the documents that it applies to.
+      fails(
+        root,
+        [...command, "sub/note.md"],
+        `Invalid configuration in ${path.join(root, "mdrefine.config.json")}: Unknown rule: style/wrapp`,
+      );
+    }
+    expect(explain(root, "note.md", []).effective.rules["style/wrapp"]).toBeUndefined();
+  });
   it("says what is wrong with a configuration given as text", async () => {
     const root = await fixture({ "note.md": "A note.\n" });
     const inline = (text: string, message: string) =>
@@ -392,6 +495,17 @@ overrides:
       "Invalid configuration in --config-inline: the configuration must be an object, not a list",
     );
     inline("{rulez: {}}", 'Invalid configuration in --config-inline: unknown setting "rulez"');
+    // npm's .cmd launchers on Windows pass an argument only up to its first line break.
+    const cut =
+      ' (if the document had more lines, they were cut off: write it on one line, as in "{rules: {style/wrap: warn}}", or pipe it to --config-stdin)';
+    inline(
+      "rules:",
+      `Invalid configuration in --config-inline: "rules" must be an object of rule IDs and their settings, not null${cut}`,
+    );
+    inline(
+      "extends: [recommended]\nrules:",
+      'Invalid configuration in --config-inline: "rules" must be an object of rule IDs and their settings, not null',
+    );
     // In JSON as in YAML, "__proto__" names a setting rather than the prototype.
     for (const text of ['{"__proto__": {"extends": ["nope"]}}', "{__proto__: {extends: [nope]}}"])
       inline(text, 'Invalid configuration in --config-inline: unknown setting "__proto__"');

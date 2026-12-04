@@ -132,6 +132,13 @@ workspace still counts for checking links.
   that does not exist excludes nothing; one that the tool may not examine is an
   error. It cannot be combined with stdin.
 
+A path outside the workspace is an error that names the workspace root. To check
+a file elsewhere, name a root that holds it:
+
+```sh
+npx mdrefine lint --no-config --root ../drafts ../drafts/note.md
+```
+
 To check only the files that changed, pass them as arguments; see [Git
 hooks](integrations.md#git-hooks).
 

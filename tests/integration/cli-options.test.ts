@@ -357,11 +357,16 @@ describe("the command line", () => {
     expect(linked.status, linked.stderr).toBe(0);
     expect(parseExplanation(linked.stdout)).toMatchObject({ path: "notes/a.md" });
     // `lint` refuses a document outside the workspace, and so does `config explain`.
-    for (const args of [["../outside.md"], ["notes/a.md", "--root", "other"]]) {
+    for (const [args, at] of [
+      [["../outside.md"], root],
+      [["notes/a.md", "--root", "other"], path.join(root, "other")],
+    ] as const) {
       const outside = explain(root, ...args);
       expect(outside.status, args.join(" ")).toBe(2);
       expect(outside.stdout).toBe("");
-      expect(outside.stderr).toBe(`mdrefine: Input is outside the workspace: ${args[0]}\n`);
+      expect(outside.stderr).toBe(
+        `mdrefine: Input is outside the workspace: ${args[0]} (the workspace root is ${at}; --root chooses another)\n`,
+      );
     }
   });
   it("lists the rules of the configuration's plugins, also as JSON", async () => {

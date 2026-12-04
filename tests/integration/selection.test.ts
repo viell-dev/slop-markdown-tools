@@ -773,16 +773,14 @@ describe("input patterns", () => {
       ["docs\\*.md"],
       "Input pattern matches no document: docs\\*.md (patterns separate folders with /)",
     );
-    fails(root, ["--root", "docs", "*.md"], "Input is outside the workspace: *.md");
+    const outside = (input: string, at: string) =>
+      `Input is outside the workspace: ${input} (the workspace root is ${at}; --root chooses another)`;
+    fails(root, ["--root", "docs", "*.md"], outside("*.md", path.join(root, "docs")));
     if (process.platform === "win32") {
       // `C:` alone names the drive's current folder, but `C:/` is the drive's root.
       const drive = root.slice(0, 2);
-      fails(root, [`${drive}/*.md`], `Input is outside the workspace: ${drive}/*.md`);
-      fails(
-        root,
-        [`${drive.toLowerCase()}/*.md`],
-        `Input is outside the workspace: ${drive.toLowerCase()}/*.md`,
-      );
+      fails(root, [`${drive}/*.md`], outside(`${drive}/*.md`, root));
+      fails(root, [`${drive.toLowerCase()}/*.md`], outside(`${drive.toLowerCase()}/*.md`, root));
     }
     if (!foldsCase) fails(root, ["DOCS/*.MD"], "Input pattern matches no document: DOCS/*.MD");
   });
