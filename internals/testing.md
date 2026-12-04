@@ -360,7 +360,13 @@ file waits for any write of it still in progress, and on a hosted runner with a
 slow disk, removing a few files took longer than 10 seconds
 ([#1001](https://github.com/viell-dev/slop-markdown-tools/issues/1001)).
 `tests/support/workspace-removal.ts` prints the duration of a removal that takes
-longer than 5 seconds and what the workspace still held.
+longer than 5 seconds and what the workspace still held. Hosted Windows keeps
+its temporary folder on the OS disk, where file-heavy tests stalled together
+past their limits, so the Windows CI job moves `TEMP` and `TMP` to
+`RUNNER_TEMP`, on the runner's local disk
+([#1014](https://github.com/viell-dev/slop-markdown-tools/issues/1014)). The
+suite no longer runs there under the runner's 8.3 short-name temporary path; the
+junction in `filesystem.test.ts` still tests path aliases on Windows.
 
 ### Performance and retention
 

@@ -36,6 +36,7 @@ type Step = {
   uses?: string;
   run?: string;
   if?: string;
+  shell?: string;
   "continue-on-error"?: boolean;
   "working-directory"?: string;
   env?: Record<string, string>;
@@ -73,8 +74,22 @@ const verifyCommands = (ci: Workflow) => {
     if: "runner.os != 'Linux' || matrix.node != 24",
     run: "npm run test:ci",
   });
-  // The dependency audit, with its exceptions; scripts/dependency-audit.mjs owns its policy.
   const install = commands.findIndex((step) => step.run === "npm ci");
+  // Variables written to GITHUB_ENV reach every later step, so the one step
+  // allowed to write them is pinned exactly, after the install (#1014).
+  const environment = commands.filter((step) => step.run?.includes("GITHUB_ENV"));
+  expect(environment).toEqual([
+    {
+      if: "runner.os == 'Windows'",
+      shell: "pwsh",
+      run: [
+        '"TEMP=$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_ENV -Append',
+        '"TMP=$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_ENV -Append',
+      ].join("\n"),
+    },
+  ]);
+  expect(commands.indexOf(environment[0]!)).toBe(install + 1);
+  // The dependency audit, with its exceptions; scripts/dependency-audit.mjs owns its policy.
   const audit = commands.findIndex((step) => step.run === "npm run check:audit");
   expect(install).toBeGreaterThanOrEqual(0);
   expect(audit).toBeGreaterThan(install);
@@ -329,6 +344,33 @@ describe("workflow structural regression controls", () => {
       Object.assign(step, extra);
       expect(() => (job === "coverage" ? coverageJob(ci) : verifyCommands(ci))).toThrow();
     }
+  });
+  it.each([
+    [
+      "sets another variable",
+      (steps: Step[], at: number) => {
+        steps.splice(at, 0, { run: 'echo "NODE_OPTIONS=--no-warnings" >> "$GITHUB_ENV"' });
+      },
+    ],
+    [
+      "runs on every operating system",
+      (steps: Step[], at: number) => {
+        delete steps[at]!.if;
+      },
+    ],
+    [
+      "comes after the tests",
+      (steps: Step[], at: number) => {
+        steps.push(...steps.splice(at, 1));
+      },
+    ],
+  ])("rejects a job environment write that %s", (_, change) => {
+    const ci = workflow(".github/workflows/ci.yml");
+    const steps = ci.jobs.verify!.steps!;
+    const at = steps.findIndex((step) => step.run?.includes("GITHUB_ENV"));
+    expect(at).toBeGreaterThan(0);
+    change(steps, at);
+    expect(() => verifyCommands(ci)).toThrow();
   });
   it.each(["ci", "rendering", "obsidian", "forges"])(
     "rejects a missing release dependency on %s",
