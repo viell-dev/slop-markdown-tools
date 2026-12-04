@@ -1737,17 +1737,17 @@ describe("competitor fallback and conversion after the CLI review (#788)", () =>
         '{ "overrides": [{ "files": ["docs/**"], "rules": { "style/nope": "warn" } }] }',
       "docs/a.md": "text\n",
     });
-    const named = run(override, [
-      "config",
-      "--config",
-      "mdrefine.config.json",
-      "explain",
-      "docs/a.md",
-    ]);
-    expect(named.status).toBe(0);
-    expect(run(override, ["lint", "--config", "mdrefine.config.json"]).stderr).toBe(
-      "mdrefine: Invalid configuration in mdrefine.config.json: Unknown rule: style/nope\n",
-    );
+    // As the user named it, and in config explain too, which checks the settings as lint does.
+    for (const args of [
+      ["lint", "--config", "mdrefine.config.json"],
+      ["config", "--config", "mdrefine.config.json", "explain", "docs/a.md"],
+    ]) {
+      const named = run(override, args);
+      expect(named.status, args.join(" ")).toBe(2);
+      expect(named.stderr).toBe(
+        "mdrefine: Invalid configuration in mdrefine.config.json: Unknown rule: style/nope\n",
+      );
+    }
     // Other errors are not attributed to the configuration.
     expect(run(override, ["lint", "absent.md"]).stderr).toBe(
       "mdrefine: Input does not exist: absent.md\n",

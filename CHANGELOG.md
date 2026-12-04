@@ -9,7 +9,12 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.9.0 - 2026-12-04
+
+[What's new in
+0.9](https://viell-dev.github.io/slop-markdown-tools/release-notes/0.9.html)
+shows the new command-line settings with examples. No upgrading steps are
+needed; existing configurations keep their settings.
 
 ### Added
 
@@ -17,6 +22,11 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   and rules in effect, `--no-config` uses the defaults, and `--config-inline`
   and `--config-stdin` take a whole configuration in YAML or JSON
   ([#1029](https://github.com/viell-dev/slop-markdown-tools/issues/1029)).
+- `CompetitorCompatibility.hostSeverities` lists the rules whose severity a host
+  chose after converting markdownlint and Prettier settings, so that their
+  findings keep it where the fallback would report a Prettier preference as a
+  warning
+  ([#1034](https://github.com/viell-dev/slop-markdown-tools/issues/1034)).
 
 ### Changed
 
@@ -26,6 +36,10 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   Setext heading underlines can therefore break lines, report lengths and pad
   cells differently in such text
   ([#987](https://github.com/viell-dev/slop-markdown-tools/pull/987)).
+- Name the workspace root and `--root` when an input lies outside the workspace,
+  and refuse a YAML file given to `--config` with a pointer to `--config-stdin`
+  instead of a JSON syntax error
+  ([#1034](https://github.com/viell-dev/slop-markdown-tools/issues/1034)).
 
 ### Fixed
 
@@ -33,6 +47,10 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   of that name, which is refused as unknown, rather than as the prototype of its
   object, whose contents were then read as inherited settings
   ([#1030](https://github.com/viell-dev/slop-markdown-tools/issues/1030)).
+- Check the settings in `config explain` as `lint` and `format` do, so that an
+  unknown rule or options that a rule does not accept fail there too instead of
+  showing as in effect
+  ([#1034](https://github.com/viell-dev/slop-markdown-tools/issues/1034)).
 
 ### Maintenance
 

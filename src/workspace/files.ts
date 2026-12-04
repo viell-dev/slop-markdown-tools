@@ -160,6 +160,12 @@ function gitIgnoreRule(
 function ignoreLayer(base: string, file: string, text: string, ignoreCase: boolean): IgnoreLayer {
   return { base, file, text, ignoreCase, matcher: ignore({ ignorecase: ignoreCase }).add(text) };
 }
+/** An input whose real location lies outside the workspace root. */
+export class OutsideWorkspace extends Error {
+  constructor(readonly input: string) {
+    super(`Input is outside the workspace: ${input}`);
+  }
+}
 /** A path that the user named among the inputs. */
 interface NamedInput {
   /** The real path, relative to the root. */
@@ -215,7 +221,7 @@ async function patternInput(
     }
     const relative = path.relative(root, folder).split(path.sep).join("/");
     if (relative.startsWith("../") || relative === ".." || path.isAbsolute(relative))
-      throw new Error(`Input is outside the workspace: ${input}`);
+      throw new OutsideWorkspace(input);
     const rest = parts.slice(literal).join("/");
     result.folders.push(relative);
     result.matchers.push(
@@ -461,7 +467,7 @@ export async function discover(
     }
     const relative = path.relative(root, resolved).split(path.sep).join("/");
     if (relative.startsWith("../") || relative === ".." || path.isAbsolute(relative))
-      throw new Error(`Input is outside the workspace: ${input}`);
+      throw new OutsideWorkspace(input);
     located.push({ input, path: relative });
     if (directory) requests.push(relative);
     if (!relative || namedInputs.has(relative)) continue;

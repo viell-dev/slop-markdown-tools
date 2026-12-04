@@ -71,6 +71,20 @@ The engine evaluates each distinct rule setting once per inspection and selects
 its findings in the corresponding regions. This also recalculates dependent
 options: disabling MD022 restores MD012's own blank-line maximum.
 
+The CLI's `--extends` and `--rule` change the converted configuration before any
+region or `configure-file` comment converts it again. Each such conversion
+starts from the effective rules and replaces only the rules whose converted
+setting differs from the file configuration's, so a command-line change survives
+everywhere except where markdownlint's comments change that rule. A
+`configure-file` comment that turns a check off sets its rules `off` rather than
+leaving them out, so that presets from `--extends` cannot turn them on again. A
+rule enabled without any competitor origin, as by `--rule`, is the host's own:
+its findings bypass the attribution filter at their own severity, and Prettier's
+ignore comments still protect its edits. The rules whose severity `--rule` gives
+are listed in `compatibility.hostSeverities`, because a resolved setting cannot
+show whether the severity was chosen or converted; their findings keep it where
+the finding is only Prettier's preference, which otherwise reports as a warning.
+
 Shared destinations attribute findings to their source checks: `style/heading`
 (MD003, MD019, MD021, MD023), `style/list-indent` (MD005, MD007, MD030), and
 `style/table` (MD055, MD060). Table rows and list operations retain active check

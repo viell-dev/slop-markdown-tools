@@ -492,6 +492,12 @@ export interface CompetitorCompatibility {
   origins: Record<string, string[]>;
   /** Prettier pragma overrides, in configuration order. */
   pragmaOverrides?: { files: string[]; requirePragma: boolean }[];
+  /**
+   * Rules whose severity the host chose after converting, as the CLI's
+   * `--rule <id>=<severity>` does. Their findings keep that severity where the
+   * fallback would report a Prettier preference as a warning.
+   */
+  hostSeverities?: string[];
 }
 /** Converted configuration with the information needed to review its limits. */
 export interface ConversionReport {

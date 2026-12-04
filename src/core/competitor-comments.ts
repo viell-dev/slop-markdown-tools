@@ -1,7 +1,7 @@
 import { attributionOf } from "./source-checks.js";
 import { Minimatch } from "minimatch";
 import { convertConfig, competitorMappings } from "../config/convert.js";
-import { resolveConfig } from "../config/resolve.js";
+import { resolveConfig, setting } from "../config/resolve.js";
 import { range } from "../syntax/parse.js";
 import { lineStarts } from "../syntax/source.js";
 import { walk } from "../syntax/walk.js";
@@ -90,7 +90,8 @@ export function configuredComments(document: Document, options: ProcessOptions):
     }
     return result;
   };
-  let markdownlint = canonical(compat.markdownlint);
+  const original = canonical(compat.markdownlint);
+  let markdownlint = original;
   for (const comment of comments(document)) {
     const match = /^<!--\s*markdownlint-configure-file\s+([\s\S]*?)\s*-->$/.exec(comment.value);
     if (!match) continue;
@@ -105,14 +106,25 @@ export function configuredComments(document: Document, options: ProcessOptions):
       );
     }
   }
-  const report = convertConfig({
-    markdownlint,
-    ...(compat.prettier ? { prettier: compat.prettier } : {}),
-  });
+  const prettier = compat.prettier ? { prettier: compat.prettier } : {};
+  const report = convertConfig({ markdownlint, ...prettier });
   for (const message of report.omitted) options.onCompatibilityWarning?.(message);
+  const before = convertConfig({ markdownlint: original, ...prettier }).config.rules ?? {};
+  const after = report.config.rules ?? {};
+  // The conversion uses no preset, so the rules of a check that the comments
+  // turn off are left out. They stay off where the host's presets, as
+  // `--extends` gives them, would turn them on again.
+  const off = Object.fromEntries(
+    Object.keys(before)
+      .filter((id) => !Object.hasOwn(after, id))
+      .map((id): [string, RuleSetting] => [id, "off"]),
+  );
   return {
     ...options,
-    config: { ...options.config, rules: report.config.rules ?? {} },
+    config: {
+      ...options.config,
+      rules: withChanges(options.config?.rules ?? {}, before, { ...off, ...after }),
+    },
     compatibility: {
       ...report.compatibility,
       origins: Object.fromEntries(
@@ -132,8 +144,31 @@ export function configuredComments(document: Document, options: ProcessOptions):
         ]),
       ),
       pragmaOverrides: compat.pragmaOverrides ?? [],
+      ...(compat.hostSeverities ? { hostSeverities: compat.hostSeverities } : {}),
     },
   };
+}
+/**
+ * `rules` with the changes that a second conversion makes to the settings of
+ * the first. A host can change the converted configuration, as the command
+ * line's `--rule` and `--extends` do, and its changes then keep applying to
+ * every rule that the second conversion leaves as it was.
+ */
+function withChanges(
+  rules: Readonly<Record<string, RuleSetting>>,
+  before: Readonly<Record<string, RuleSetting>>,
+  after: Readonly<Record<string, RuleSetting>>,
+): Record<string, RuleSetting> {
+  const result = { ...rules };
+  const at = (values: Readonly<Record<string, RuleSetting>>, id: string) =>
+    Object.hasOwn(values, id) ? values[id] : undefined;
+  for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const value = at(after, id);
+    if (JSON.stringify(at(before, id)) === JSON.stringify(value)) continue;
+    if (value === undefined) delete result[id];
+    else result[id] = value;
+  }
+  return result;
 }
 type CompatibleFinding = Finding & { compatibilitySeverity?: "warn" };
 type Interval = { start: number; end: number };
@@ -423,40 +458,56 @@ export function competitorComments(document: Document, options: ProcessOptions) 
   ]
     .filter((at) => at <= source.length)
     .sort((a, b) => a - b);
+  // The settings that the competitor data converts to for this document with
+  // the checks in `disabled` turned off.
+  const convertedRules = (disabled: readonly string[]) =>
+    resolveConfig({
+      config: {
+        ...convertConfig({
+          ...(compat.markdownlint
+            ? {
+                markdownlint: {
+                  ...Object.fromEntries(
+                    Object.entries(compat.markdownlint).filter(([id]) => !disabled.includes(id)),
+                  ),
+                  ...Object.fromEntries(disabled.map((id) => [id, false])),
+                },
+              }
+            : {}),
+          ...(compat.prettier ? { prettier: compat.prettier } : {}),
+        }).config,
+        ...(options.config?.overrides ? { overrides: options.config.overrides } : {}),
+      },
+      ...(options.path ? { path: options.path } : {}),
+      ...(options.plugins ? { plugins: options.plugins } : {}),
+    }).rules;
+  // The settings as converted, before the host's changes, such as the command line's.
+  let baseline: typeof effectiveRules | undefined;
+  const unchanged = () => (baseline ??= convertedRules([]));
   const converted = new Map<string, typeof effectiveRules>();
   const regions = boundaries.map((start) => {
     const disabled = ids.filter((id) => suppressed(id, start));
     const key = disabled.join(" ");
     let rules = converted.get(key);
     if (!rules) {
+      // Where markdownlint checks are disabled, the rules that the conversion
+      // then sets differently change, and the host's changes to the others stay.
       rules = disabled.length
-        ? resolveConfig({
-            config: {
-              ...convertConfig({
-                ...(compat.markdownlint
-                  ? {
-                      markdownlint: {
-                        ...Object.fromEntries(
-                          Object.entries(compat.markdownlint).filter(
-                            ([id]) => !disabled.includes(id),
-                          ),
-                        ),
-                        ...Object.fromEntries(disabled.map((id) => [id, false])),
-                      },
-                    }
-                  : {}),
-                ...(compat.prettier ? { prettier: compat.prettier } : {}),
-              }).config,
-              ...(options.config?.overrides ? { overrides: options.config.overrides } : {}),
-            },
-            ...(options.path ? { path: options.path } : {}),
-            ...(options.plugins ? { plugins: options.plugins } : {}),
-          }).rules
+        ? withChanges(effectiveRules, unchanged(), convertedRules(disabled))
         : effectiveRules;
       converted.set(key, rules);
     }
     return { start, rules };
   });
+  const severity = (rules: Readonly<Record<string, RuleSetting>>, rule: string) =>
+    Object.hasOwn(rules, rule) ? setting(rules[rule]!).severity : "off";
+  // A rule that the host turned on and the conversion did not, as `--rule` and
+  // `--extends` can, reports as it does without the other tools' settings,
+  // unless the host attributed it to one of their checks.
+  const own = (rule: string) =>
+    !compat.origins[rule]?.length &&
+    severity(effectiveRules, rule) !== "off" &&
+    severity(unchanged(), rule) === "off";
   function regionAt(position: number) {
     let low = 0;
     let high = regions.length;
@@ -520,7 +571,10 @@ export function competitorComments(document: Document, options: ProcessOptions) 
         checks = checks.filter((id) => id === check);
       }
       const markdownlint = checks.some((id) => !suppressed(id, finding.start));
-      const fromPrettier = !attribution?.sourceOnly && origins.some((id) => !id.startsWith("MD"));
+      const host = own(rule);
+      // Under the Prettier fallback, prettier-ignore still protects content from the host's rules.
+      const fromPrettier =
+        host || (!attribution?.sourceOnly && origins.some((id) => !id.startsWith("MD")));
       const start = finding.edit?.start ?? finding.start;
       const end = finding.edit?.end ?? finding.end ?? start;
       const ignored = !!compat.prettier && intersects(prettier, start, end);
@@ -562,7 +616,10 @@ export function competitorComments(document: Document, options: ProcessOptions) 
         delete retained.edit;
         return retained;
       }
-      return markdownlint ? finding : { ...finding, compatibilitySeverity: "warn" };
+      // The host's own rules, and those whose severity it chose, keep their severity.
+      return markdownlint || host || compat.hostSeverities?.includes(rule)
+        ? finding
+        : { ...finding, compatibilitySeverity: "warn" };
     },
     {
       variants,
