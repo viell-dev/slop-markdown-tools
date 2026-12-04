@@ -9,7 +9,12 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.9.0 - 2026-12-04
+
+[What's new in
+0.9](https://viell-dev.github.io/slop-markdown-tools/release-notes/0.9.html)
+shows the new command-line settings with examples. No upgrading steps are
+needed; existing configurations keep their settings.
 
 ### Added
 
