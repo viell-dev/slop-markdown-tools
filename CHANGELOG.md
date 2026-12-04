@@ -22,6 +22,9 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 - Update the parser build tool to Rolldown 1.3.4; the generated parser is
   unchanged
   ([#1037](https://github.com/viell-dev/slop-markdown-tools/pull/1037)).
+- Update the development tools to Vitest 5.1.2, fast-check 4.11.0,
+  typescript-eslint 8.74.0 and npm-run-all2 9.1.0
+  ([#1035](https://github.com/viell-dev/slop-markdown-tools/pull/1035)).
 
 ## 0.9.0 - 2026-12-04
 
