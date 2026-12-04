@@ -25,6 +25,8 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 - Update the development tools to Vitest 5.1.2, fast-check 4.11.0,
   typescript-eslint 8.74.0 and npm-run-all2 9.1.0
   ([#1035](https://github.com/viell-dev/slop-markdown-tools/pull/1035)).
+- Keep the Windows CI job's temporary files on the runner's local disk
+  ([#1014](https://github.com/viell-dev/slop-markdown-tools/issues/1014)).
 
 ## 0.9.0 - 2026-12-04
 

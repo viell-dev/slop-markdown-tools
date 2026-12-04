@@ -69,6 +69,15 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
+      # Hosted Windows keeps TEMP and TMP on the OS disk, C:, where file-heavy
+      # tests have stalled together past their limits (#1014). RUNNER_TEMP is
+      # on the runner's local disk, D:, with the checkout, and is emptied for
+      # each job. The later steps, the tests included, inherit the variables.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "TEMP=$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "TMP=$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_ENV -Append
       - if: runner.os == 'Linux' && matrix.node == 24
         run: npm run check:ci
       - if: runner.os != 'Linux' || matrix.node != 24
