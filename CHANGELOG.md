@@ -11,6 +11,12 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ## Unreleased
 
+### Fixed
+
+- Read a `.gitignore` line that ends in two carriage returns, and a byte order
+  mark at the start of any line but the first, as Git does, with ignore 7.0.17
+  ([#1036](https://github.com/viell-dev/slop-markdown-tools/pull/1036)).
+
 ### Maintenance
 
 - Update the parser build tool to Rolldown 1.3.4; the generated parser is
