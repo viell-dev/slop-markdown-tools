@@ -289,6 +289,10 @@ async function workspace(flags: Flags) {
   return {
     ...loaded,
     config,
+    // The fallback reports a Prettier preference as a warning, unless --rule chose the severity.
+    ...(loaded.compatibility && adjusted.severities.length
+      ? { compatibility: { ...loaded.compatibility, hostSeverities: adjusted.severities } }
+      : {}),
     ...(Object.keys(commandLine).length ? { commandLine } : {}),
   };
 }

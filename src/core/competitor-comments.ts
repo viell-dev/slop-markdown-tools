@@ -110,11 +110,20 @@ export function configuredComments(document: Document, options: ProcessOptions):
   const report = convertConfig({ markdownlint, ...prettier });
   for (const message of report.omitted) options.onCompatibilityWarning?.(message);
   const before = convertConfig({ markdownlint: original, ...prettier }).config.rules ?? {};
+  const after = report.config.rules ?? {};
+  // The conversion uses no preset, so the rules of a check that the comments
+  // turn off are left out. They stay off where the host's presets, as
+  // `--extends` gives them, would turn them on again.
+  const off = Object.fromEntries(
+    Object.keys(before)
+      .filter((id) => !Object.hasOwn(after, id))
+      .map((id): [string, RuleSetting] => [id, "off"]),
+  );
   return {
     ...options,
     config: {
       ...options.config,
-      rules: withChanges(options.config?.rules ?? {}, before, report.config.rules ?? {}),
+      rules: withChanges(options.config?.rules ?? {}, before, { ...off, ...after }),
     },
     compatibility: {
       ...report.compatibility,
@@ -135,6 +144,7 @@ export function configuredComments(document: Document, options: ProcessOptions):
         ]),
       ),
       pragmaOverrides: compat.pragmaOverrides ?? [],
+      ...(compat.hostSeverities ? { hostSeverities: compat.hostSeverities } : {}),
     },
   };
 }
@@ -491,9 +501,6 @@ export function competitorComments(document: Document, options: ProcessOptions) 
   });
   const severity = (rules: Readonly<Record<string, RuleSetting>>, rule: string) =>
     Object.hasOwn(rules, rule) ? setting(rules[rule]!).severity : "off";
-  // A severity that the host chose, as `--rule <id>=<severity>` does, holds
-  // where the other tools' settings would report the rule as a warning.
-  const chosen = (rule: string) => severity(effectiveRules, rule) !== severity(unchanged(), rule);
   // A rule that the host turned on and the conversion did not, as `--rule` and
   // `--extends` can, reports as it does without the other tools' settings,
   // unless the host attributed it to one of their checks.
@@ -609,7 +616,10 @@ export function competitorComments(document: Document, options: ProcessOptions) 
         delete retained.edit;
         return retained;
       }
-      return markdownlint || chosen(rule) ? finding : { ...finding, compatibilitySeverity: "warn" };
+      // The host's own rules, and those whose severity it chose, keep their severity.
+      return markdownlint || host || compat.hostSeverities?.includes(rule)
+        ? finding
+        : { ...finding, compatibilitySeverity: "warn" };
     },
     {
       variants,

@@ -22,6 +22,11 @@ needed; existing configurations keep their settings.
   and rules in effect, `--no-config` uses the defaults, and `--config-inline`
   and `--config-stdin` take a whole configuration in YAML or JSON
   ([#1029](https://github.com/viell-dev/slop-markdown-tools/issues/1029)).
+- `CompetitorCompatibility.hostSeverities` lists the rules whose severity a host
+  chose after converting markdownlint and Prettier settings, so that their
+  findings keep it where the fallback would report a Prettier preference as a
+  warning
+  ([#1034](https://github.com/viell-dev/slop-markdown-tools/issues/1034)).
 
 ### Changed
 

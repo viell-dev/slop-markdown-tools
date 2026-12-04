@@ -116,15 +116,21 @@ export function listed(items: readonly string[]): string {
  * presets, `--dialect` its dialect, and each `--rule` patches one rule's
  * setting as `ruleUpdates` does, on top of the presets and the configuration's
  * own rules. The result keeps the configuration's overrides, which still apply
- * after these settings. `rules` holds the patched settings, and `notices` the
- * lines to print about them. An unknown preset or rule and invalid options for
- * an enabled rule are errors that name the option.
+ * after these settings. `rules` holds the patched settings, `severities` the
+ * IDs of the rules given a severity, and `notices` the lines to print about
+ * them. An unknown preset or rule and invalid options for an enabled rule are
+ * errors that name the option.
  */
 export function adjust(
   config: Config,
   adjustments: Adjustments,
   plugins: readonly Plugin[],
-): { config: Config; rules: Record<string, RuleSetting>; notices: string[] } {
+): {
+  config: Config;
+  rules: Record<string, RuleSetting>;
+  severities: string[];
+  notices: string[];
+} {
   let result: Config = config;
   if (adjustments.extends) {
     const available = Object.keys(availablePresets(plugins));
@@ -140,7 +146,7 @@ export function adjust(
   const rules: Record<string, RuleSetting> = {};
   const notices: string[] = [];
   const changes = adjustments.rules ?? [];
-  if (!changes.length) return { config: result, rules, notices };
+  if (!changes.length) return { config: result, rules, severities: [], notices };
   const registry = ruleRegistry(plugins);
   const ids = Object.keys(registry);
   const patches = changes.map((change) => patch(change, ids));
@@ -165,5 +171,11 @@ export function adjust(
         `${flags(options)}: ${id} is off, so the option takes effect only where the rule is turned on, as with --rule ${id}=warn`,
       );
   }
-  return { config: { ...result, rules: { ...result.rules, ...rules } }, rules, notices };
+  const severities = [...new Set(patches.filter((item) => item.severity).map((item) => item.id))];
+  return {
+    config: { ...result, rules: { ...result.rules, ...rules } },
+    rules,
+    severities,
+    notices,
+  };
 }

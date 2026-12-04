@@ -271,6 +271,27 @@ describe("the markdownlint fallback", () => {
     expect(findings(root, "style/wrap", ["--rule", "style/wrap=error"])).toEqual({
       "note.md": ["3:1 error"],
     });
+    // Also when markdownlint's MD019 converts the rule at that severity already: the Setext
+    // heading is only Prettier's preference.
+    const mixed = await fixture({
+      ".markdownlint.json": '{ "default": false, "MD019": true }',
+      ".prettierrc.json": "{}",
+      "note.md": "Title\n=====\n\nText.\n",
+    });
+    expect(findings(mixed, "style/heading", [])).toEqual({ "note.md": ["1:1 warn"] });
+    expect(findings(mixed, "style/heading", ["--rule", "style/heading=error"])).toEqual({
+      "note.md": ["1:1 error"],
+    });
+  });
+  it("keeps off a rule whose check a configure-file comment turns off, with any presets", async () => {
+    const root = await fixture({
+      ".markdownlint.json": '{ "default": false, "MD049": { "style": "asterisk" } }',
+      "note.md": '<!-- markdownlint-configure-file {"MD049": false} -->\n\nAn _a_ and *b* note.\n',
+    });
+    for (const args of [[], ["--extends", "recommended"], ["--rule", "style/emphasis=error"]])
+      expect(findings(root, "style/emphasis", args), args.join(" ")).toEqual({ "note.md": [] });
+    const formatted = run(root, ["format", "--check", "--extends", "recommended"]);
+    expect(formatted.status, formatted.stderr).toBe(0);
   });
   it("keeps a change to a converted rule where comments convert the settings again", async () => {
     const note = "An _a_ and *b* note.\n";

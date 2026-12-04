@@ -423,6 +423,9 @@ across documents, as the CLI does.
 
 `CompetitorCompatibility` carries the original competitor data, enabled rule
 origins, and scoped pragma choices. It is serializable and is never part of the
-configuration schema. `CompetitorMapping` describes each row's source,
-destination, defaults, option names, coverage issue, and whether markdownlint
-disables it by default.
+configuration schema. A host that changes a rule's severity in the converted
+configuration, as the CLI's `--rule` does, can list the rule in its optional
+`hostSeverities`, so that the rule's findings keep that severity where the
+fallback would report a Prettier preference as a warning. `CompetitorMapping`
+describes each row's source, destination, defaults, option names, coverage
+issue, and whether markdownlint disables it by default.
