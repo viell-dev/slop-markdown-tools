@@ -105,39 +105,33 @@ describe(".gitignore files", () => {
     const checked = run(root, ["lint", "--json", "index.md"]);
     expect(checked.status, checked.stdout).toBe(0);
   });
+  const gitNames = [
+    "a/deep/target.md",
+    "a/keep.md",
+    "a/other.md",
+    "a/target.md",
+    "c.md",
+    "elsewhere.md",
+    "target.md",
+  ];
   it.skipIf(!hasGit).each([
-    ["/**\n", []],
-    ["***/target.md\n", ["a/keep.md", "a/other.md", "c.md", "elsewhere.md"]],
-    ["a/****\n!a/keep.md\n", ["a/keep.md", "c.md", "elsewhere.md", "target.md"]],
-    [
-      "[[:constructor:]]*.md\n",
-      [
-        "a/deep/target.md",
-        "a/keep.md",
-        "a/other.md",
-        "a/target.md",
-        "c.md",
-        "elsewhere.md",
-        "target.md",
-      ],
-    ],
-  ] as const)("matches Git for %j (#843)", async (pattern, selected) => {
-    const names = [
-      "a/deep/target.md",
-      "a/keep.md",
-      "a/other.md",
-      "a/target.md",
-      "c.md",
-      "elsewhere.md",
-      "target.md",
-    ];
+    ["/**\n", "#843", []],
+    ["***/target.md\n", "#843", ["a/keep.md", "a/other.md", "c.md", "elsewhere.md"]],
+    ["a/****\n!a/keep.md\n", "#843", ["a/keep.md", "c.md", "elsewhere.md", "target.md"]],
+    ["[[:constructor:]]*.md\n", "#843", gitNames],
+    // Git drops one carriage return before a line feed, so this pattern keeps
+    // the other and names no file here.
+    ["c.md\r\r\n", "#1036", gitNames],
+    // Git drops a byte order mark only at the start of the file.
+    ["c.md\n\uFEFFtarget.md\n", "#1036", gitNames.filter((name) => name !== "c.md")],
+  ] as const)("matches Git for %j (%s)", async (pattern, _issue, selected) => {
     const root = await fixture({
       ".gitignore": pattern,
-      ...Object.fromEntries(names.map((name) => [name, "Text.\n"])),
+      ...Object.fromEntries(gitNames.map((name) => [name, "Text.\n"])),
     });
     gitInit(root);
-    const ignored = gitIgnored(root, names);
-    expect(names.filter((name) => !ignored.includes(name))).toEqual(selected);
+    const ignored = gitIgnored(root, gitNames);
+    expect(gitNames.filter((name) => !ignored.includes(name))).toEqual(selected);
     expect((await discover(root, [], [])).selected).toEqual(selected);
   });
   it.skipIf(!hasGit)("names the last matching rule that Git reports (#844)", async () => {
