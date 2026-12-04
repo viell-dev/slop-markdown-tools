@@ -392,6 +392,9 @@ overrides:
       "Invalid configuration in --config-inline: the configuration must be an object, not a list",
     );
     inline("{rulez: {}}", 'Invalid configuration in --config-inline: unknown setting "rulez"');
+    // In JSON as in YAML, "__proto__" names a setting rather than the prototype.
+    for (const text of ['{"__proto__": {"extends": ["nope"]}}', "{__proto__: {extends: [nope]}}"])
+      inline(text, 'Invalid configuration in --config-inline: unknown setting "__proto__"');
     inline(
       "{plugins: [./rules.mjs]}",
       "--config-inline cannot name plugins, which load from a configuration file's directory; name them in a file and use --config <file>",
