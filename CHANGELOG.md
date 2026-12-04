@@ -9,6 +9,14 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## Unreleased
+
+### Maintenance
+
+- Update the parser build tool to Rolldown 1.3.4; the generated parser is
+  unchanged
+  ([#1037](https://github.com/viell-dev/slop-markdown-tools/pull/1037)).
+
 ## 0.9.0 - 2026-12-04
 
 [What's new in
