@@ -9,6 +9,14 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## Unreleased
+
+### Maintenance
+
+- Update the development tools to Vitest 5.1.2, fast-check 4.11.0,
+  typescript-eslint 8.74.0 and npm-run-all2 9.1.0
+  ([#1035](https://github.com/viell-dev/slop-markdown-tools/pull/1035)).
+
 ## 0.9.0 - 2026-12-04
 
 [What's new in
