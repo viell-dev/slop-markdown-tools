@@ -19,6 +19,9 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ### Maintenance
 
+- Update minimatch to 11.0.12 for three low-severity upstream advisories; how
+  mdrefine matches patterns is unchanged
+  ([#1039](https://github.com/viell-dev/slop-markdown-tools/pull/1039)).
 - Update the parser build tool to Rolldown 1.3.4; the generated parser is
   unchanged
   ([#1037](https://github.com/viell-dev/slop-markdown-tools/pull/1037)).
