@@ -19,6 +19,9 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ### Maintenance
 
+- Select fixed css-what and glob versions for moderate upstream advisories in
+  development tools, which mdrefine's installations do not include
+  ([#1048](https://github.com/viell-dev/slop-markdown-tools/pull/1048)).
 - Update minimatch to 11.0.12 for three low-severity upstream advisories; how
   mdrefine matches patterns is unchanged
   ([#1039](https://github.com/viell-dev/slop-markdown-tools/pull/1039)).

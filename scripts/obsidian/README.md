@@ -84,6 +84,17 @@ minimatch 3 and 5 copies under Mocha, filelist and recursive-readdir lie outside
 the advisory's range. Remove each override when its parent's own range selects a
 fixed minimatch, after clean installation, audit and actual Obsidian evidence.
 
+Two more select fixed versions for moderate advisories whose defects the harness
+does not reach. Mocha 10.8.2 requests glob `^8.1.0`, which [GHSA-c6wh-w8c3-cv3g]
+affects without a fixed 8.x release, so its glob is also pinned to 14.0.6; Mocha
+calls only `hasMagic()` and `sync()`, without the affected `ignore` option.
+WebdriverIO 9.33.1's cheerio 1.2.0 requests css-what `^6.1.0` through css-select
+and cheerio-select, which [GHSA-4x64-245j-54h4] affects, so css-what is pinned
+to 8.1.0; they use only its `parse()`, `isTraversal()` and `SelectorType`, which
+version 8 keeps in an ES module that Node.js 24 loads with `require()`. Remove
+each when its parent's own range selects a fixed version, with the same
+evidence.
+
 The `tar` 8.0.5 override is scoped to `wdio-obsidian-service` 3.5.0 for the
 published archive advisories tracked in [#1022]. The service uses `tar.create()`
 on its Android path, where it reads chunks by async iteration. tar 8 still
@@ -105,3 +116,5 @@ audited archive implementation.
 [#640]: https://github.com/viell-dev/slop-markdown-tools/issues/640
 [#837]: https://github.com/viell-dev/slop-markdown-tools/issues/837
 [#1022]: https://github.com/viell-dev/slop-markdown-tools/issues/1022
+[GHSA-c6wh-w8c3-cv3g]: https://github.com/advisories/GHSA-c6wh-w8c3-cv3g
+[GHSA-4x64-245j-54h4]: https://github.com/advisories/GHSA-4x64-245j-54h4
