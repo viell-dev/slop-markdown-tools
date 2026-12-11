@@ -177,5 +177,8 @@
     "vitepress": "2.0.0-alpha.21",
     "vitest": "5.1.2"
   },
+  "overrides": {
+    "css-what": "8.1.0"
+  },
   "homepage": "https://viell-dev.github.io/slop-markdown-tools/"
 }
