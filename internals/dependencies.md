@@ -324,6 +324,14 @@ warnings or advance an assertion merely to make installation/building succeed.
   engines, types, minimum-version CI and public requirements together; the
   development or newest advisory CI version alone does not justify advancing
   these types. Keep actual execution on the exact supported minimum.
+- **cross-spawn:** version 8 requires Node.js 22.13, while mdrefine supports
+  22.12, and on Windows it refuses formatter commands and paths that version 7
+  runs, such as those containing `%` or `^`. Keep version 7, which still gets
+  security fixes, until a release raises the minimum Node.js version. That
+  update replaces the default import with the named `spawn`, removes
+  `@types/cross-spawn`, and needs the Windows code formatter checks and an
+  upgrading note. Decision:
+  [#1047](https://github.com/viell-dev/slop-markdown-tools/pull/1047).
 - **VitePress and markdown-it:** inspect requirements for the ignored
   markdown-it 15 and component, attrs, container, emoji, footnote and tasklist
   plugin lines. The pinned plugins accept markdown-it 14; the deferred

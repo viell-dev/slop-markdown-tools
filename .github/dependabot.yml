@@ -40,6 +40,11 @@ updates:
         versions: [">=1.1.0 <2.0.0"]
       - dependency-name: "@mdit/plugin-tasklist"
         versions: [">=1.1.0 <2.0.0"]
+      # PR #1047: cross-spawn 8 needs Node.js 22.13, above the supported 22.12, and
+      # refuses Windows commands that 7 runs. 7 still gets security fixes. Revisit
+      # with a release that raises the minimum Node.js version.
+      - dependency-name: cross-spawn
+        versions: [">=8.0.0 <9.0.0"]
     groups:
       # Names follow maintenance responsibilities across dependency fields.
       # Routine groups exclude majors; prereleases and peer-breaking minors
