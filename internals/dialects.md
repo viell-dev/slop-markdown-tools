@@ -84,3 +84,14 @@ when wrapping moves markers across quoted lines. The observed case preserves
 text and block structure and is tracked as a bounded styling limit in
 [#665](https://github.com/viell-dev/slop-markdown-tools/issues/665), reopenable
 with meaningful impact on authored input.
+
+Both forges read an ordered list that starts above 1 directly below a table,
+with no blank line between, as more rows of the table, and the tool leaves those
+lines as written
+([#661](https://github.com/viell-dev/slop-markdown-tools/issues/661)). A list
+nested in it is a list of its own there, and changing that list's markers can
+join it to the one after it: once `1)` becomes `1.`, a following `3.` shows
+as 2. The page shows items as table rows before formatting too, so this is a
+bounded limit, recorded in
+[#1040](https://github.com/viell-dev/slop-markdown-tools/issues/1040) and
+reopenable with a report from real use.
