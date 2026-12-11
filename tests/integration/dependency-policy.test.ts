@@ -153,6 +153,7 @@ describe("dependency update policy", () => {
     ["@mdit/plugin-emoji", ">=1.2.0 <2.0.0", "1.1.1", "1.2.3", "2.0.0"],
     ["@mdit/plugin-footnote", ">=1.1.0 <2.0.0", "1.0.2", "1.1.3", "2.0.0"],
     ["@mdit/plugin-tasklist", ">=1.1.0 <2.0.0", "1.0.2", "1.1.4", "2.0.0"],
+    ["cross-spawn", ">=8.0.0 <9.0.0", "7.1.2", "8.0.0", "9.0.0"],
   ])(
     "retains %s's bounded deferral and leaves its compatible older line eligible",
     (name, range, older, blocked, future) => {
@@ -188,6 +189,6 @@ describe("dependency update policy", () => {
     expect(docker.ignore).toEqual([
       { "dependency-name": "node", "update-types": ["version-update:semver-major"] },
     ]);
-    expect(root.ignore).toHaveLength(10);
+    expect(root.ignore).toHaveLength(11);
   });
 });

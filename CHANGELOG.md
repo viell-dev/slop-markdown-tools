@@ -25,12 +25,15 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 - Update minimatch to 11.0.12 for three low-severity upstream advisories; how
   mdrefine matches patterns is unchanged
   ([#1039](https://github.com/viell-dev/slop-markdown-tools/pull/1039)).
-- Update the parser build tool to Rolldown 1.3.4; the generated parser is
+- Update the parser build tool to Rolldown 1.4.0; the generated parser is
   unchanged
-  ([#1037](https://github.com/viell-dev/slop-markdown-tools/pull/1037)).
+  ([#1046](https://github.com/viell-dev/slop-markdown-tools/pull/1046)).
 - Update the development tools to Vitest 5.1.2, fast-check 4.11.0,
-  typescript-eslint 8.74.0 and npm-run-all2 9.1.0
-  ([#1035](https://github.com/viell-dev/slop-markdown-tools/pull/1035)).
+  typescript-eslint 8.74.0, npm-run-all2 9.1.0, ESLint 10.16.0 and Prettier
+  3.10.2 ([#1035](https://github.com/viell-dev/slop-markdown-tools/pull/1035),
+  [#1045](https://github.com/viell-dev/slop-markdown-tools/pull/1045)).
+- Build the Obsidian check's image on Node.js 24.23.0
+  ([#1043](https://github.com/viell-dev/slop-markdown-tools/pull/1043)).
 - Keep the Windows CI job's temporary files on the runner's local disk
   ([#1014](https://github.com/viell-dev/slop-markdown-tools/issues/1014)).
 
