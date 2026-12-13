@@ -9,7 +9,22 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.9.1 - 2026-12-13
+
+Update the shipped glob matcher for upstream security advisories, which
+`npm audit` reported through mdrefine, and read two unusual kinds of
+`.gitignore` line as Git does. Existing configurations need no upgrade steps.
+
+### Security
+
+- Update the shipped glob matcher, minimatch, to 11.0.12 for three low-severity
+  upstream advisories in its shared matcher cache. mdrefine does not use that
+  cache, and the security fixes do not change how it matches patterns. A project
+  no longer needs an `overrides` entry for minimatch to clear these advisories
+  from mdrefine's dependencies
+  ([#1039](https://github.com/viell-dev/slop-markdown-tools/pull/1039),
+  [#1041](https://github.com/viell-dev/slop-markdown-tools/pull/1041),
+  [#1050](https://github.com/viell-dev/slop-markdown-tools/issues/1050)).
 
 ### Fixed
 
@@ -22,9 +37,6 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 - Select fixed css-what and glob versions for moderate upstream advisories in
   development tools, which mdrefine's installations do not include
   ([#1048](https://github.com/viell-dev/slop-markdown-tools/pull/1048)).
-- Update minimatch to 11.0.12 for three low-severity upstream advisories; how
-  mdrefine matches patterns is unchanged
-  ([#1039](https://github.com/viell-dev/slop-markdown-tools/pull/1039)).
 - Update the parser build tool to Rolldown 1.4.0; the generated parser is
   unchanged
   ([#1046](https://github.com/viell-dev/slop-markdown-tools/pull/1046)).
@@ -36,6 +48,9 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   ([#1043](https://github.com/viell-dev/slop-markdown-tools/pull/1043)).
 - Keep the Windows CI job's temporary files on the runner's local disk
   ([#1014](https://github.com/viell-dev/slop-markdown-tools/issues/1014)).
+- Document that a security fix in an installed dependency gets a patch release
+  even where mdrefine does not call the affected code
+  ([#1051](https://github.com/viell-dev/slop-markdown-tools/pull/1051)).
 
 ## 0.9.0 - 2026-12-04
 
