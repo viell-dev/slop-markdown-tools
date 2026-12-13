@@ -10,8 +10,11 @@ Dependency updates alone are not a reason to release. Once merged, they ship
 with the next release that fixes a defect or adds a feature. The exception is a
 security fix in code that installations use, including code bundled from a
 development dependency: publish it in a patch release without waiting. npm's
-development flag does not decide whether code ships. Updates confined to build
-or test tools whose code does not ship never need a release of their own.
+development flag does not decide whether code ships. Nor does whether mdrefine
+calls the affected code: that informs the risk assessment, but consumers' audits
+report the installed version, and only a release changes it. Updates confined
+to build or test tools whose code does not ship never need a release of their
+own.
 
 ## Human release testing
 
