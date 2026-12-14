@@ -5,6 +5,21 @@ export type ProtectionSource = ReturnType<typeof protectionSource>;
 export type Point = NonNullable<Nodes["position"]>["start"];
 export const leaves = new Set<Nodes["type"]>(["paragraph", "heading", "table", "code", "html"]);
 
+/**
+ * A copy of `node` whose position runs from offset `start` to offset `end`,
+ * with new point objects that keep the lines and columns of `node`'s own.
+ */
+export function withOffsets(node: Nodes, start: number, end: number): Nodes {
+  const position = node.position!;
+  return {
+    ...node,
+    position: {
+      start: { ...position.start, offset: start },
+      end: { ...position.end, offset: end },
+    },
+  };
+}
+
 /** Source-coordinate helpers shared by the renderer collectors; no parsing or tree copies. */
 export function protectionSource(source: string) {
   /** The column of the first character from `offset` on, after spaces and tabs. */
@@ -46,6 +61,12 @@ export function protectionSource(source: string) {
   };
   /** The offsets where the line holding `offset` starts and ends. */
   const lineAround = (offset: number): [number, number] => lineBounds(source, offset, offset);
+  /** Where the blank space and block quote markers at the start of `from` to `to` end. */
+  const prefixEnd = (from: number, to: number) => {
+    let at = from;
+    while (at < to && (source[at] === " " || source[at] === "\t" || source[at] === ">")) at++;
+    return at;
+  };
   /** Where each line from `start` to `end` after the first starts and ends. */
   const laterLines = (start: number, end: number): [number, number][] => {
     const found: [number, number][] = [];
@@ -58,13 +79,8 @@ export function protectionSource(source: string) {
     return found;
   };
   /** A copy of `node` from the line break before `from` to `to`. */
-  const breakBefore = (node: Nodes, from: number, to: number): Nodes => {
-    const { start, end } = node.position!;
-    return {
-      ...node,
-      position: { start: { ...start, offset: from - 1 }, end: { ...end, offset: to } },
-    };
-  };
+  const breakBefore = (node: Nodes, from: number, to: number): Nodes =>
+    withOffsets(node, from - 1, to);
   /** `first` to `last` as one block, from the start of its first line to the end of its last. */
   const wholeLines = (first: Nodes, last = first): Nodes => {
     const start = first.position!.start;
@@ -86,6 +102,7 @@ export function protectionSource(source: string) {
     stretch,
     lineOf,
     lineAround,
+    prefixEnd,
     laterLines,
     breakBefore,
     wholeLines,

@@ -1,6 +1,6 @@
 import type { Nodes, Parents } from "mdast";
 import type { Document } from "../core/types.js";
-import { leaves } from "./protection-source.js";
+import { leaves, withOffsets } from "./protection-source.js";
 import { lineEnd, lineStart, nextTabStop } from "./source.js";
 
 /** GitHub's display-math paragraph can carry through a following native heading. */
@@ -229,13 +229,7 @@ export function collectGithubLazyHtmlProtections(
       else high = middle;
     }
     if (low > 0) end = Math.max(end, roots[low - 1]!.position!.end.offset!);
-    boundaryText.add({
-      ...unit,
-      position: {
-        start: unit.position!.start,
-        end: { ...unit.position!.end, offset: end },
-      },
-    });
+    boundaryText.add(withOffsets(unit, unit.position!.start.offset!, end));
   }
 }
 
@@ -280,13 +274,7 @@ export function collectGithubDefinitionUnderlines(
       while (before > 0 && source[before - 1] !== "\n" && source[before - 1] !== "\r") before--;
       before--;
       if (source[before] === "\n" && source[before - 1] === "\r") before--;
-      boundaryText.add({
-        ...child,
-        position: {
-          start: { ...child.position!.start, offset: before },
-          end: { ...child.position!.end, offset: after.index + after[0].length },
-        },
-      });
+      boundaryText.add(withOffsets(child, before, after.index + after[0].length));
     });
   };
   visit(tree);
