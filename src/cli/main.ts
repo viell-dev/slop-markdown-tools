@@ -45,9 +45,10 @@ for (const stream of [process.stdout, process.stderr])
     if (error.code !== "EPIPE") throw error;
     stream.write = () => true;
   });
-// Keep command dependencies in the actions and their helpers. The startup
-// prototype cut help and version from about 890 ms to 130 ms by skipping those
-// modules. Revisit this boundary if help needs data from a command at runtime.
+// Keep command dependencies in the actions and their helpers: loading them
+// only there cut `--help` and `--version` from about 0.9 s to 0.13 s in a
+// same-machine comparison. Revisit this boundary if help needs data from a
+// command at runtime.
 // Subcommands inherit these settings, so they come before the commands.
 const program = new Command()
   .name("mdrefine")
@@ -443,7 +444,13 @@ async function processDocuments(
   const [{ refusal, refusalText }, { NotUtf8Error }, processor] = await Promise.all([
     import("../workspace/access.js"),
     import("../workspace/encoding.js"),
-    mode === "lint" ? import("../core/engine.js") : import("../code/format.js"),
+    // Each mode loads only the module that processes its documents.
+    mode === "lint"
+      ? import("../core/engine.js").then(({ lint }) => ({ mode: "lint" as const, lint }))
+      : import("../code/format.js").then(({ formatWithCode }) => ({
+          mode: "format" as const,
+          formatWithCode,
+        })),
   ]);
   const compatibilityWarnings = new Set<string>();
   const reports: Report[] = [];
@@ -486,7 +493,7 @@ async function processDocuments(
       });
       continue;
     }
-    if ("lint" in processor)
+    if (processor.mode === "lint")
       reports.push({ path: name, diagnostics: processor.lint(source, options) });
     else {
       const result = await processor.formatWithCode(source, { ...options, cwd: discovery.root });

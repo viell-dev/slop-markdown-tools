@@ -14,6 +14,7 @@ export interface RuleChange {
   readonly written: string;
 }
 
+/** Whether `value` is a rule severity as `--rule` writes it. */
 export function isSeverity(value: string): value is Severity {
   return value === "off" || value === "warn" || value === "error";
 }
@@ -29,6 +30,7 @@ export function presetNames(text: string, previous: readonly string[] = []): str
   ];
 }
 
+/** Why `written` is not a severity, with how to set an option instead. */
 export const severityProblem = (written: string) =>
   `The severity is off, warn, or error, not ${JSON.stringify(written)}; set an option with <id>.<option>=<value>`;
 /**
