@@ -11,6 +11,13 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ## Unreleased
 
+### Fixed
+
+- `content/proper-names` reports a name written in capitals that only Unicode
+  case folding equates with the configured spelling, such as `STRAẞE` for
+  `Straße`, instead of failing with `engine/rule-error`
+  ([#1052](https://github.com/viell-dev/slop-markdown-tools/pull/1052)).
+
 ### Maintenance
 
 - Tidy the rule modules: one shared position check, typed list indentation
