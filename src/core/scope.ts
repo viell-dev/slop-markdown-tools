@@ -16,16 +16,17 @@ const containers = new Set<Nodes["type"]>([
   "footnoteDefinition",
 ]);
 
+/** Whether `start` and `end` are integer offsets with 0 <= start <= end <= `length`. */
+export function validRange(start: number, end: number, length: number): boolean {
+  return (
+    Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end <= length
+  );
+}
+
 /** Stops with an error for ranges that are not half-open offsets into `source`. */
 export function checkRanges(ranges: readonly SourceRange[], source: string): void {
   for (const item of ranges)
-    if (
-      !Number.isInteger(item.start) ||
-      !Number.isInteger(item.end) ||
-      item.start < 0 ||
-      item.end < item.start ||
-      item.end > source.length
-    )
+    if (!validRange(item.start, item.end, source.length))
       throw new Error(
         `Invalid range ${JSON.stringify({ start: item.start, end: item.end })}: a range needs integer offsets with 0 <= start <= end <= ${source.length}.`,
       );

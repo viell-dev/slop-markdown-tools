@@ -13,11 +13,12 @@ import { parse, splitByteOrderMark } from "../syntax/parse.js";
 import { ambiguousObsidianEdit } from "../syntax/obsidian-boundaries.js";
 import { lineIndex, lineStarts } from "../syntax/source.js";
 import { suppressions } from "./directives.js";
-import { checkRanges, covers, holds, moved, shifted, widen } from "./scope.js";
+import { checkRanges, covers, holds, moved, shifted, validRange, widen } from "./scope.js";
 import { builtInRules, phases, prepare } from "./rule-registry.js";
 import { divergence, semanticFingerprint } from "./semantics.js";
 import { protectedEdit } from "./protection-edits.js";
 import { convertReferences } from "./reference-conversion.js";
+import { splice } from "./splice.js";
 import type {
   Diagnostic,
   Document,
@@ -39,7 +40,7 @@ export { semanticFingerprint, semanticFingerprintWithCode } from "./semantics.js
 const fromEngine = (item: Diagnostic) => item.rule.startsWith("engine/");
 /** Why `value` is not an offset from `from` to `to`, or undefined when it is one. */
 function offsetProblem(what: string, value: unknown, from: number, to: number) {
-  return Number.isInteger(value) && (value as number) >= from && (value as number) <= to
+  return typeof value === "number" && Number.isInteger(value) && value >= from && value <= to
     ? undefined
     : `${what} is ${shown(value)}, not an offset from ${from} to ${to}`;
 }
@@ -110,6 +111,26 @@ function guarded(workspace: Workspace, errors: Set<unknown>): Workspace {
     },
   });
 }
+/**
+ * What `rule` returns for `document` with `options`. Under compatibility,
+ * built-in rules attribute their findings to source checks; nothing of that
+ * reaches the options or findings plugins see.
+ */
+function runCheck(
+  rule: Rule,
+  document: Document,
+  options: Readonly<Record<string, unknown>>,
+  workspace: Workspace | undefined,
+  compatibility: boolean,
+): unknown {
+  const check = () =>
+    rule.check({ document, options: { ...options }, ...(workspace ? { workspace } : {}) });
+  const returned: unknown = compatibility ? inCompatibility(check) : check();
+  // A directly returned Promise is invalid, but its later rejection must
+  // not escape the synchronous rule failure. Do not await eventual findings.
+  if (!Array.isArray(returned)) void Promise.resolve(returned).catch(() => undefined);
+  return returned;
+}
 /** A thrown value as text, without letting it throw again. */
 function failure(error: unknown): string {
   try {
@@ -149,31 +170,20 @@ function inspect(
     let findings: (Finding & { variant?: typeof value })[] = [];
     let problem: string | undefined;
     try {
-      const check = () =>
-        rule.check({
-          document,
-          options: { ...enabled.options },
-          ...(workspace ? { workspace } : {}),
-        });
-      // Under compatibility, built-in rules attribute their findings to source
-      // checks; nothing of that reaches the options or findings plugins see.
-      const returned: unknown = options.compatibility ? inCompatibility(check) : check();
-      // A directly returned Promise is invalid, but its later rejection must
-      // not escape the synchronous rule failure. Do not await eventual findings.
-      if (!Array.isArray(returned)) void Promise.resolve(returned).catch(() => undefined);
+      const returned = runCheck(
+        rule,
+        document,
+        enabled.options,
+        workspace,
+        Boolean(options.compatibility),
+      );
       problem = findingsProblem(returned, document.source.length);
       if (!problem) {
         findings = [...(returned as Finding[])];
         for (const alternative of competitor.variants[name] ?? []) {
-          if (setting(alternative).severity === "off") continue;
-          const extra: unknown = inCompatibility(() =>
-            rule.check({
-              document,
-              options: { ...setting(alternative).options },
-              ...(workspace ? { workspace } : {}),
-            }),
-          );
-          if (!Array.isArray(extra)) void Promise.resolve(extra).catch(() => undefined);
+          const variant = setting(alternative);
+          if (variant.severity === "off") continue;
+          const extra = runCheck(rule, document, variant.options, workspace, true);
           problem = findingsProblem(extra, document.source.length);
           if (problem) break;
           findings.push(
@@ -243,6 +253,18 @@ function located(diagnostics: Diagnostic[], mark: string): Diagnostic[] {
   }));
 }
 /**
+ * `options` with the configuration that compatibility mode derives from the
+ * other tools' comments in `text`, which has no byte order marks.
+ */
+function configuredOptions(text: string, options: ProcessOptions): ProcessOptions {
+  if (!options.compatibility) return options;
+  const initial = prepare(options).config;
+  return configuredComments(
+    parse(text, initial.dialect, options.path, options.plugins, initial.vitepress),
+    options,
+  );
+}
+/**
  * The diagnostics of the enabled rules for `source`, sorted by position. A rule
  * that fails is skipped and reported as `engine/rule-error`. An invalid
  * configuration, an unknown rule, invalid rule options, an invalid plugin, and
@@ -250,21 +272,9 @@ function located(diagnostics: Diagnostic[], mark: string): Diagnostic[] {
  */
 export function lint(source: string, options: ProcessOptions = {}): Diagnostic[] {
   if (options.ranges) checkRanges(options.ranges, source);
-  if (options.compatibility) {
-    const initial = prepare(options).config;
-    options = configuredComments(
-      parse(
-        splitByteOrderMark(source)[1],
-        initial.dialect,
-        options.path,
-        options.plugins,
-        initial.vitepress,
-      ),
-      options,
-    );
-  }
-  const { config, rules } = prepare(options);
   const [mark, text] = splitByteOrderMark(source);
+  options = configuredOptions(text, options);
+  const { config, rules } = prepare(options);
   const document = parse(text, config.dialect, options.path, options.plugins, config.vitepress);
   const diagnostics = inspect(document, config, rules, host(options.workspace), undefined, options);
   // Ranges count the marks, and the document's positions do not.
@@ -285,18 +295,6 @@ export function lint(source: string, options: ProcessOptions = {}): Diagnostic[]
 export function applyEdits(source: string, edits: readonly Edit[]): string {
   return splice(source, acceptedEdits(source, edits));
 }
-/** `source` with `edits`, which are sorted and do not overlap, applied. */
-function splice(source: string, edits: readonly Edit[]): string {
-  // Assemble the result in one pass; rebuilding the string per edit is quadratic.
-  const parts: string[] = [];
-  let cursor = 0;
-  for (const edit of edits) {
-    parts.push(source.slice(cursor, edit.start), edit.text);
-    cursor = edit.end;
-  }
-  parts.push(source.slice(cursor));
-  return parts.join("");
-}
 /**
  * The edits that `applyEdits` applies, sorted by position and without repeats
  * of the same edit. An edit outside the source, or overlapping another one, is
@@ -307,13 +305,7 @@ function acceptedEdits(source: string, edits: readonly Edit[]): Edit[] {
   let previous: Edit | undefined;
   const accepted: Edit[] = [];
   for (const edit of sorted) {
-    if (
-      !Number.isInteger(edit.start) ||
-      !Number.isInteger(edit.end) ||
-      edit.start < 0 ||
-      edit.end < edit.start ||
-      edit.end > source.length
-    )
+    if (!validRange(edit.start, edit.end, source.length))
       throw new Error("Rule returned an invalid edit range.");
     if (
       previous &&
@@ -390,19 +382,7 @@ function formatText(
   options: ProcessOptions,
   ranges: SourceRange[] | undefined,
 ): FormatResult {
-  if (options.compatibility) {
-    const initial = prepare(options).config;
-    options = configuredComments(
-      parse(
-        splitByteOrderMark(source)[1],
-        initial.dialect,
-        options.path,
-        options.plugins,
-        initial.vitepress,
-      ),
-      options,
-    );
-  }
+  options = configuredOptions(source, options);
   const { config, rules } = prepare(options);
   // What the workspace throws stops formatting, as it stops `lint`.
   const hosted = host(options.workspace);
