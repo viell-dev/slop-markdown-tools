@@ -2,6 +2,7 @@ import path from "node:path";
 import { slug } from "github-slugger";
 import type { VitePressOptions } from "../core/types.js";
 import { readVitePress, frontmatterEnd } from "../syntax/vitepress/reader.js";
+import { detach } from "./anchors.js";
 import { htmlAnchors, htmlTokens } from "./html.js";
 import { lineStarts } from "../syntax/source.js";
 import { splitByteOrderMark } from "../syntax/parse.js";
@@ -186,7 +187,7 @@ export function vitepressAnchors(
   const expanded = source.includes("@include") ? expand(source, filename, []) : source;
   const collected = anchors(expanded, options);
   return {
-    ids: new Set([...collected.ids].map((id) => id.split("").join(""))),
+    ids: new Set(Array.from(collected.ids, detach)),
     complete: complete && collected.complete,
   };
 }

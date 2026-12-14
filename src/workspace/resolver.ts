@@ -3,6 +3,10 @@ import type { Dialect, LinkResolution } from "../core/types.js";
 import type { TargetIndex } from "./targets.js";
 import { vitepressPage } from "../syntax/vitepress/paths.js";
 
+export function isExternalDestination(destination: string): boolean {
+  return /^[a-z][a-z\d+.-]*:/i.test(destination) || destination.startsWith("//");
+}
+
 export function splitDestination(destination: string): { path: string; fragment: string } {
   const hash = destination.indexOf("#");
   const decode = (value: string) => {
@@ -41,8 +45,7 @@ export function resolveLink(
     searchCandidates,
   } = index;
 
-  if (/^[a-z][a-z\d+.-]*:/i.test(destination) || destination.startsWith("//"))
-    return { status: "external" };
+  if (isExternalDestination(destination)) return { status: "external" };
   source = source.replaceAll("\\", "/");
   const parts = splitDestination(destination);
   if (dialect === "vitepress") {

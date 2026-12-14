@@ -3,7 +3,7 @@ function lower(character: string): string {
   return character === "\u0130" ? "i" : character.toLowerCase();
 }
 
-export interface Slugger {
+interface Slugger {
   /** The anchor generated from heading text. */
   slug(text: string): string;
   /**

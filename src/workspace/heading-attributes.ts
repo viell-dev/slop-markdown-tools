@@ -159,7 +159,7 @@ export function headingAttributeBlock(
   return undefined;
 }
 
-export interface HeadingAttributes {
+interface HeadingAttributes {
   /** The custom `id`; `""` or `null` when the heading has neither it nor a generated anchor. */
   id: string | null | undefined;
   /**

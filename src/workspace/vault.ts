@@ -3,6 +3,7 @@ import path from "node:path";
 import { exists, refusal, refusalText } from "./access.js";
 import type { RefusalCode } from "./access.js";
 import { splitByteOrderMark } from "../syntax/parse.js";
+import { errorCode, isMissing } from "./errors.js";
 
 /** An Obsidian vault that holds documents of a workspace. */
 export interface Vault {
@@ -34,9 +35,8 @@ async function hasSettingsFolder(directory: string): Promise<boolean> {
   try {
     return (await stat(path.join(directory, ".obsidian"))).isDirectory();
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
     // Nothing has that name, or `directory` is not a folder itself.
-    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    if (isMissing(error)) return false;
     throw error;
   }
 }
@@ -99,7 +99,7 @@ export async function lineBreakSetting(
   } catch (error) {
     const code = refusal(error);
     if (code) return { problem: { code, reason: refusalText(code) } };
-    if ((error as NodeJS.ErrnoException).code === "EISDIR")
+    if (errorCode(error) === "EISDIR")
       return { problem: { code: "INVALID", reason: "not a file" } };
     throw error;
   }

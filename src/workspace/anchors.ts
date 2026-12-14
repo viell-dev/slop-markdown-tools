@@ -125,7 +125,7 @@ interface HtmlPart {
  * content. `text + ""`, a template literal, `String()`, and `substring()` return
  * the same string and detach nothing; measured on Node.js 22 and 24.
  */
-function detach(text: string): string {
+export function detach(text: string): string {
   return text.split("").join("");
 }
 

@@ -18,6 +18,7 @@ import { unlistedLookup } from "./lookup.js";
 import { excludeSelection } from "./selection.js";
 import { vaultOf } from "./vault.js";
 import type { Vault } from "./vault.js";
+import { escapesRoot, posixPath } from "./paths.js";
 
 /** The options of `discoverWorkspace`. */
 export interface DiscoverOptions {
@@ -124,10 +125,17 @@ export async function discoverFrom(
 }
 
 /** Internal host access for audits that also traverse documents outside the selection. */
-export interface DiscoveryContext {
+interface DiscoveryContext {
   discovery: WorkspaceDiscovery;
   set: FileSet;
-  targetOptions(name: string): Promise<ProcessOptions>;
+  documentOptions(name: string): DocumentOptions;
+  targetOptions(name: string): Promise<DocumentOptions>;
+}
+
+interface DocumentOptions {
+  options: ProcessOptions & { workspace: Workspace };
+  dialect: Dialect;
+  vitepress: VitePressOptions;
 }
 
 /** Share discovery and its lazy dialect indexes without widening the public selection API. */
@@ -141,8 +149,8 @@ export async function discoverContext(
   const resolved = resolveConfig({ config: options.config, plugins: options.plugins });
   const documents = new Map<string, string>();
   for (const [given, text] of Object.entries(options.documents ?? {})) {
-    const name = path.posix.normalize(given.split(path.sep).join("/"));
-    if (name === "." || name === ".." || name.startsWith("../") || path.isAbsolute(given))
+    const name = path.posix.normalize(posixPath(given));
+    if (name === "." || escapesRoot(name) || path.isAbsolute(given))
       throw new Error(`Document path is outside the workspace: ${given}`);
     documents.set(name, text);
   }
@@ -211,7 +219,7 @@ export async function discoverContext(
     indexes.set(key, workspace);
     return workspace;
   }
-  function processOptions(name: string): ProcessOptions {
+  function documentOptions(name: string): DocumentOptions {
     const vault = supplied.has(name) ? supplied.get(name) : vaultOf(set.vaults, name);
     const assumed = assumedDialect(vault);
     const { dialect, vitepress } = resolveConfig({
@@ -230,11 +238,15 @@ export async function discoverContext(
       ofDialect.set(vault, workspace);
     }
     return {
-      path: name,
-      ...(options.config ? { config: options.config } : {}),
-      ...(options.plugins ? { plugins: options.plugins } : {}),
-      workspace,
-      ...(assumed ? { defaultDialect: assumed } : {}),
+      dialect,
+      vitepress,
+      options: {
+        path: name,
+        ...(options.config ? { config: options.config } : {}),
+        ...(options.plugins ? { plugins: options.plugins } : {}),
+        workspace,
+        ...(assumed ? { defaultDialect: assumed } : {}),
+      },
     };
   }
   const discovery: WorkspaceDiscovery = {
@@ -249,13 +261,17 @@ export async function discoverContext(
       throw new Error(`Not a Markdown document: ${name}`);
     },
     options(name) {
-      known(name);
-      return processOptions(name);
+      return selectedOptions(name).options;
     },
   };
+  function selectedOptions(name: string): DocumentOptions {
+    known(name);
+    return documentOptions(name);
+  }
   return {
     discovery,
     set,
+    documentOptions: selectedOptions,
     async targetOptions(name) {
       // A target in a folder discovery did not enter may have its own vault.
       if (!Object.hasOwn(set.files, name)) {
@@ -263,7 +279,7 @@ export async function discoverContext(
         await vaultFor(set, name);
         if (set.vaults.length !== count) indexes.clear();
       }
-      return processOptions(name);
+      return documentOptions(name);
     },
   };
 }

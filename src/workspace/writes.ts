@@ -9,7 +9,7 @@ import { systemErrorText } from "./access.js";
  * A file that `writeFormatted` would not write, or did not write completely,
  * with the reason in words that do not name it.
  */
-export class ReplacementRefused extends Error {
+class ReplacementRefused extends Error {
   constructor(
     readonly reason: string,
     message: string,
