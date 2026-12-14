@@ -588,6 +588,14 @@ export async function loadCompetitorConfig(
       );
       if (positive.length) {
         const rebased = positive.flatMap((p) => rebasePattern(p, cli2File, destination, omitted));
+        // From a directory that neither holds the destination nor lies in it,
+        // as on another drive, every pattern is reported as not carried over.
+        // Leave the selection out with them, as the ignores are, rather than
+        // select nothing.
+        const source = path.dirname(cli2File);
+        const related =
+          pathWithin(destination, source) !== undefined ||
+          pathWithin(source, destination) !== undefined;
         // A brace union introduces another parsing context. Do not reinterpret
         // literal commas or nest an existing alternative inside that union.
         const unsafeUnion =
@@ -598,7 +606,11 @@ export async function loadCompetitorConfig(
           omitted.push(
             patternOmission(shown(cli2File), pattern, "unrepresentable combined selection."),
           );
-        if (!unsafeUnion.length && positive.every((p) => translatePattern(p, "cli2") !== undefined))
+        if (
+          related &&
+          !unsafeUnion.length &&
+          positive.every((p) => translatePattern(p, "cli2") !== undefined)
+        )
           ignore.push(
             rebased.length === 0
               ? "**"
