@@ -898,7 +898,7 @@ function paragraphSkipReason(
       ? "inline HTML"
       : startsLikeMarker
         ? "callout header"
-        : blockIdentifier(document.source, node)
+        : blockIdentifier(document, node)
           ? "block identifier"
           : leadingMarker.test(original) || (forge && /^:(?:\r|\n)/.test(original))
             ? "leading block marker"

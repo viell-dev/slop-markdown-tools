@@ -4,16 +4,17 @@ import type { Heading, Nodes } from "mdast";
 import type { Document } from "../core/types.js";
 import { blockIdentifier } from "../syntax/block-identifier.js";
 import { descriptionLine } from "../syntax/list-protections.js";
-import { parse, range, textContent } from "../syntax/parse.js";
+import { hasSyntaxPlugins, parse, range, textContent } from "../syntax/parse.js";
 import { lineBreak } from "../syntax/source.js";
 import { headingAttributes, lastLineSource } from "./heading-attributes.js";
 import { createForgejoSlugger, createGiteaSlugger, giteaAnchor } from "./slug.js";
 import {
+  containsHtml,
   htmlTokens,
   htmlAnchors,
   htmlHeadings,
-  htmlText,
   htmlView,
+  htmlViewText,
   htmlFlow,
   htmlViewUncertain,
 } from "./html.js";
@@ -145,6 +146,9 @@ function htmlParts(
 ): Map<Nodes, HtmlPart> {
   const parts = new Map<Nodes, HtmlPart>();
   const { source, tree } = document;
+  // Raw HTML holds source text in the built-in grammar, and HTML without a `<`
+  // has neither anchors nor headings (see `htmlViewText` for the measurement).
+  if (!hasSyntaxPlugins(document) && !source.includes("<")) return parts;
   walk(tree, (node, _index, parent) => {
     if (node.type === "html") {
       const view = { ...options, flow: htmlFlow(node, parent) };
@@ -156,6 +160,7 @@ function htmlParts(
       parts.set(node, { anchors: htmlAnchors(tokens), headings: htmlHeadings(tokens) });
     } else if (
       (node.type === "paragraph" || (options.tableHeadings && node.type === "tableCell")) &&
+      containsHtml(node) &&
       /<h[1-6]/i.test(source.slice(...range(node)))
     )
       // An inline heading's tags and text are separate nodes, at any depth;
@@ -255,7 +260,7 @@ function obsidianAnchors(document: Document): ObsidianAnchors {
   };
   const { source } = document;
   walk(document.tree, (node) => {
-    const block = blockIdentifier(source, node);
+    const block = blockIdentifier(document, node);
     if (block) anchors.blocks.add(block.id);
     if (node.type !== "heading") return;
     // A link may name a heading by the text it shows or as its source writes
@@ -275,10 +280,23 @@ function obsidianAnchors(document: Document): ObsidianAnchors {
   return anchors;
 }
 
+/** What a caller of `githubAnchors` learns besides the anchors, and does with them. */
+interface GithubAnchorOptions {
+  /** Called with each heading that gets an anchor, and the anchor, in document order. */
+  onHeading?: (node: Nodes, slug: string) => void;
+  /**
+   * Whether the caller keeps the anchors, which are then detached from the
+   * document's text. A caller that drops them, reading only `onHeading`, sets
+   * this false to spare copying every string (see `htmlViewText` for the
+   * measurement). A caller that keeps them must not.
+   */
+  kept?: boolean;
+}
+
 /** A target's anchors for GitHub and CommonMark. */
 function githubAnchors(
   document: Document,
-  onHeading?: (node: Nodes, slug: string) => void,
+  { onHeading, kept = true }: GithubAnchorOptions = {},
 ): GithubAnchors {
   const limit = githubHeadingLimit(document);
   const anchors: GithubAnchors = {
@@ -310,7 +328,7 @@ function githubAnchors(
         : part.headings)
         add(heading.text, node);
     else if (node.type === "heading" && start !== limit)
-      add(htmlText(htmlTokens(htmlView(node, { tagfilter: "github" }))), node);
+      add(htmlViewText(node, { tagfilter: "github" }), node);
   });
   // Explicit anchors, inline or in HTML blocks, do not affect heading numbering.
   for (const [node, part] of parts) {
@@ -320,7 +338,7 @@ function githubAnchors(
       continue;
     for (const anchor of part.anchors) anchors.explicit.add(anchor.toLowerCase());
   }
-  detachAll(anchors.slugs, anchors.explicit);
+  if (kept) detachAll(anchors.slugs, anchors.explicit);
   return anchors;
 }
 

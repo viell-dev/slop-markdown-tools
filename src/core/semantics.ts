@@ -77,10 +77,13 @@ function semanticTree(
     const alternative = otherReading(document.tree);
     for (const tree of alternative ? [document.tree, alternative] : [document.tree]) {
       const reading = { ...document, tree };
-      githubAnchors(reading, (node, slug) => {
-        const headings = githubHeadings.get(node);
-        if (headings) headings.push(slug);
-        else githubHeadings.set(node, [slug]);
+      githubAnchors(reading, {
+        onHeading(node, slug) {
+          const headings = githubHeadings.get(node);
+          if (headings) headings.push(slug);
+          else githubHeadings.set(node, [slug]);
+        },
+        kept: false,
       });
       const limit = githubHeadingLimit(reading);
       if (limit !== undefined) {

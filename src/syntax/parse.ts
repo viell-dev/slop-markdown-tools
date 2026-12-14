@@ -290,9 +290,18 @@ export function githubFileReading(tree: Root): Root {
 }
 /** The plugins and VitePress options that `parse` read each returned tree with. */
 const readers = new WeakMap<Root, { plugins: readonly Plugin[]; vitepress: VitePressOptions }>();
-/** Whether this document was read with syntax extensions supplied by plugins. */
+/** Every tree that `parse` read with syntax extensions from plugins, other readings included. */
+const syntaxPluginTrees = new WeakSet<Root>();
+/**
+ * Whether this document was read with syntax extensions supplied by plugins:
+ * whether `parse` read its tree with them, be it the tree that `parse`
+ * returned or another reading of the source, such as `otherReading` or
+ * `githubFileReading` gives. A plugin's constructs and tree handlers need not
+ * follow the built-in grammar, so shortcuts that rely on it, such as finding no
+ * HTML in a source without a `<`, apply only where this is false.
+ */
 export function hasSyntaxPlugins(document: Document): boolean {
-  return readers.get(document.tree)?.plugins.some((plugin) => plugin.syntax !== undefined) ?? false;
+  return syntaxPluginTrees.has(document.tree);
 }
 /**
  * Read `text` as `parse` read `document`: in its dialect, with its path,
@@ -547,6 +556,7 @@ export function parse(
         return reading;
       });
     }
+    if (pluginSyntax) syntaxPluginTrees.add(parsed);
     return parsed;
   };
   const result = tree(!unclosedFrontMatter(source));

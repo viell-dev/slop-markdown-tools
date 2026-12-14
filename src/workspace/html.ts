@@ -233,6 +233,34 @@ function htmlView(node: Nodes, options: HtmlViewOptions = {}): string {
   return textContent(node).replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 }
 
+/** Whether a node is raw HTML or holds any. */
+function containsHtml(node: Nodes): boolean {
+  if (node.type === "html") return true;
+  return "children" in node && node.children.some(containsHtml);
+}
+
+/**
+ * The text of a node's HTML view as rendered:
+ * `htmlText(htmlTokens(htmlView(node, options)))`. Without raw HTML in the
+ * node, the view holds no tags, only its text with each `&` and `<` escaped,
+ * which `htmlText` decodes again, so the text is read from the nodes without
+ * the view. Serializing and tokenizing every Markdown heading, with the scans
+ * that `containsHtml` and a source without `<` spare in the anchor code, took
+ * 3-5% of profiles of linting and formatting; sparing them made formatting a
+ * 501-file workspace about 4% faster. Keep `plainText` in step with
+ * `htmlView` for nodes other than raw HTML.
+ */
+function htmlViewText(node: Nodes, options: HtmlViewOptions = {}): string {
+  return containsHtml(node) ? htmlText(htmlTokens(htmlView(node, options))) : plainText(node);
+}
+
+/** What `htmlView` writes for a node without raw HTML, before escaping. */
+function plainText(node: Nodes): string {
+  if (node.type === "break") return "\n";
+  if ("children" in node) return node.children.map(plainText).join("");
+  return textContent(node);
+}
+
 /** Whether a raw HTML node is serialized as flow rather than inline HTML. */
 function htmlFlow(node: Nodes, parent?: Nodes): boolean {
   return (
@@ -261,12 +289,14 @@ function htmlViewUncertain(node: Nodes, options: HtmlViewOptions = {}): boolean 
   );
 }
 export {
+  containsHtml,
   htmlTagName,
   htmlTokens,
   htmlAnchors,
   htmlHeadings,
   htmlText,
   htmlView,
+  htmlViewText,
   htmlFlow,
   htmlViewUncertain,
 };

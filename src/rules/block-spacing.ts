@@ -437,7 +437,7 @@ function together(
   )
     return true;
   // Obsidian may attach a block identifier on its own line to the block above.
-  const alone = document.dialect === "obsidian" ? blockIdentifier(source, after) : undefined;
+  const alone = document.dialect === "obsidian" ? blockIdentifier(document, after) : undefined;
   if (alone && source.slice(afterStart, afterEnd).trimEnd() === `^${alone.id}`) return true;
   // Directly below a table that ends inside a list or block quote, the parser
   // reads the next table as a paragraph, or as the text of a heading
