@@ -3,7 +3,7 @@ import { Minimatch } from "minimatch";
 import { convertConfig, competitorMappings } from "../config/convert.js";
 import { resolveConfig, setting } from "../config/resolve.js";
 import { range } from "../syntax/parse.js";
-import { lineStarts } from "../syntax/source.js";
+import { lineIndex, lineStarts } from "../syntax/source.js";
 import { walk } from "../syntax/walk.js";
 import type { Document, Edit, Finding, ProcessOptions, RuleSetting } from "./types.js";
 
@@ -212,20 +212,25 @@ export function hasPrettierPragma(body: string): boolean {
       return marker === "@format" || marker === "@prettier";
     });
 }
-export function competitorComments(document: Document, options: ProcessOptions) {
+/**
+ * Applies the other tools' comments and settings to one document's findings
+ * under compatibility, and passes findings through unchanged otherwise.
+ */
+interface CompetitorFilter {
+  /** `finding` of `rule` as reported, or undefined where it is left out. */
+  (rule: string, finding: Finding, variant?: RuleSetting): CompatibleFinding | undefined;
+  /** The other settings of each rule that the converted configurations use. */
+  variants: Record<string, RuleSetting[]>;
+  /** Records the edits that a rule's findings propose, before they are filtered. */
+  prepare(rule: string, findings: (Finding & { variant?: RuleSetting })[]): void;
+}
+export function competitorComments(document: Document, options: ProcessOptions): CompetitorFilter {
   const compat = options.compatibility;
-  const emptyVariants: Record<string, RuleSetting[]> = {};
   if (!compat)
-    return Object.assign(
-      (_rule: string, finding: Finding): CompatibleFinding | undefined => finding,
-      {
-        variants: emptyVariants,
-        prepare: (rule: string, findings: (Finding & { variant?: RuleSetting })[]) => {
-          void rule;
-          void findings;
-        },
-      },
-    );
+    return Object.assign((_rule: string, finding: Finding) => finding, {
+      variants: {},
+      prepare: () => {},
+    });
   const effectiveRules = resolveConfig({
     config: options.config ?? {},
     ...(options.path ? { path: options.path } : {}),
@@ -233,16 +238,6 @@ export function competitorComments(document: Document, options: ProcessOptions) 
   }).rules;
   const source = document.source;
   const starts = lineStarts(source);
-  const lineAt = (offset: number) => {
-    let low = 0;
-    let high = starts.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if (starts[mid]! <= offset) low = mid + 1;
-      else high = mid;
-    }
-    return low - 1;
-  };
   const found = comments(document);
   let headingEdges: Map<number, { line: number; depth: number; above: boolean }> | undefined;
   const blankLines = new Map<number, boolean>();
@@ -337,7 +332,7 @@ export function competitorComments(document: Document, options: ProcessOptions) 
   for (const comment of found) {
     if (/^<!--\s*prettier-ignore\s*-->$/.test(comment.value) && comment.next)
       prettierRanges.push({ start: comment.next[0], end: comment.next[1] });
-    const line = lineAt(comment.start);
+    const line = lineIndex(starts, comment.start);
     const blankBefore = line === 0 || /^\s*$/.test(source.slice(starts[line - 1], starts[line]));
     if (!comment.top || !blankBefore) continue;
     if (/^<!--\s*prettier-ignore-start\s*-->$/.test(comment.value)) open ??= comment.start;
@@ -372,7 +367,7 @@ export function competitorComments(document: Document, options: ProcessOptions) 
     return [
       {
         ...comment,
-        line: lineAt(comment.start),
+        line: lineIndex(starts, comment.start),
         kind: match[1]!,
         selected: tokens.length ? selected : undefined,
       },

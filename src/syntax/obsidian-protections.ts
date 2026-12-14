@@ -3,13 +3,17 @@ import type { Document } from "../core/types.js";
 import { range } from "./parse.js";
 import { listMarker, continuesListBlock } from "./list-protections.js";
 import { codeFence } from "./fences.js";
-import { leaves } from "./protection-source.js";
-import type { ProtectionSource } from "./protection-source.js";
+import { leaves, withOffsets } from "./protection-source.js";
+import type { Point, ProtectionSource } from "./protection-source.js";
 import {
+  beforeBreak,
+  breakLength,
   capturedLineBreak,
   lineBreak as lineEndingPattern,
   lineStart as startOfLine,
   escaped,
+  nextTabStop,
+  trimBlankEnd,
 } from "./source.js";
 import {
   collectContainerFences,
@@ -167,6 +171,7 @@ export function collectObsidianProtections(
     stretch,
     lineOf,
     lineAround,
+    prefixEnd,
     laterLines,
     breakBefore,
     wholeLines,
@@ -227,8 +232,7 @@ export function collectObsidianProtections(
       ) {
         joined.add(footnote);
         // From the blank space that ends the line above, a line break there.
-        let offset = previous.position.end.offset!;
-        while (source[offset - 1] === " " || source[offset - 1] === "\t") offset--;
+        const offset = trimBlankEnd(source, previous.position.end.offset!);
         footnoteText.add(stretch(footnote, { ...previous.position.end, offset }));
       }
     }
@@ -275,7 +279,7 @@ export function collectObsidianProtections(
       for (const character of line) {
         if (character !== "\t") at++;
         else if (at >= column) return true;
-        else at += 4 - (at % 4);
+        else at = nextTabStop(at);
       }
       return false;
     };
@@ -292,7 +296,7 @@ export function collectObsidianProtections(
         if (isSetextHeading(child) && start !== undefined && end !== undefined) {
           const [from, to] = lineAround(end);
           const underline = source.slice(from, to);
-          const prefix = /^[ \t>]*/.exec(underline)![0].length;
+          const underlineStart = prefixEnd(from, to);
           const text = textStart(child) ?? start;
           // A heading's range can overlap definitions preceding its own title.
           const textLine = child.children[0]?.position?.start.line ?? child.position!.start.line;
@@ -302,10 +306,11 @@ export function collectObsidianProtections(
               (previous?.type === "heading" && readingParagraphHeadings.has(previous))) &&
             previous.position?.end.line === child.position!.start.line - 1;
           if (continuedTitle) continuedTitleHeadings.add(child);
-          const literalUnderline = child.depth === 1 || /^-{1,2}$/.test(underline.slice(prefix));
+          const literalUnderline =
+            child.depth === 1 || /^-{1,2}$/.test(source.slice(underlineStart, to));
           if (
             /[ \t]$/.test(underline) ||
-            columnAt(from + prefix) > columnAt(text) ||
+            columnAt(underlineStart) > columnAt(text) ||
             (literalUnderline && (child.position!.end.line > textLine + 1 || continuedTitle))
           )
             readingParagraphHeadings.add(child);
@@ -430,16 +435,14 @@ export function collectObsidianProtections(
               lineAround(child.position!.start.offset!),
               ...laterLines(child.position!.start.offset!, child.position!.end.offset!),
             ].some(([from, to]) => {
-              const prefix = /^[ \t>]*/.exec(source.slice(from, to))![0];
+              const content = prefixEnd(from, to);
               return (
-                from + prefix.length < to &&
-                columnAt(from + prefix.length) !== columnAt(footnote.position!.start.offset!) + 4
+                content < to && columnAt(content) !== columnAt(footnote.position!.start.offset!) + 4
               );
             });
           if (child.type !== "list" && child.type !== "blockquote" && !uneven) continue;
           const block = wholeLines(child);
-          let end = block.position!.end.offset!;
-          while (source[end - 1] === " " || source[end - 1] === "\t") end--;
+          const end = trimBlankEnd(source, block.position!.end.offset!);
           boundaryText.add(
             stretch(block, block.position!.start, { ...block.position!.end, offset: end }),
           );
@@ -456,7 +459,7 @@ export function collectObsidianProtections(
       let until = lineAround(leaf.position!.end.offset!)[1];
       for (let line = leaf.position!.end.line; line < lines.length; line++) {
         if (!/^[ \t>]*$/.test(lines[line]!)) break;
-        until += (source.startsWith("\r\n", until) ? 2 : 1) + lines[line]!.length;
+        until += breakLength(source, until) + lines[line]!.length;
         if (/[ \t]/.test(lines[line]!))
           boundaryText.add(
             stretch(leaf, leaf.position!.end, { ...leaf.position!.end, offset: until }),
@@ -467,6 +470,16 @@ export function collectObsidianProtections(
     /** Whether a source line holds a pipe that no backslash escapes. */
     const piped = (line: string) => /(?:^|[^\\])(?:\\\\)*\|/.test(line);
     const collectStructuralBoundaries = () => {
+      /**
+       * The point after the marker that starts `list`'s first item, or after
+       * its first character.
+       */
+      const afterMarker = (list: Nodes): Point => {
+        const start = list.position!.start;
+        const marker = listMarker.exec(source.slice(start.offset, start.offset! + 11));
+        const length = marker?.[0].length ?? 1;
+        return { ...start, offset: start.offset! + length, column: start.column + length };
+      };
       /** Unpaired emphasis openers left in text, outside code, math, and escaped syntax. */
       const openEmphasis = (node: Nodes): boolean => {
         if (node.type !== "text") return "children" in node && node.children.some(openEmphasis);
@@ -571,17 +584,7 @@ export function collectObsidianProtections(
               ) {
                 // A new blank makes even a same-marker list loose. Include the
                 // next marker so insertion at its line start is protected too.
-                const marker = listMarker.exec(
-                  source.slice(child.position.start.offset, child.position.start.offset! + 11),
-                );
-                const length = marker?.[0].length ?? 1;
-                boundaryText.add(
-                  stretch(child, previous.position.end, {
-                    ...child.position.start,
-                    offset: child.position.start.offset! + length,
-                    column: child.position.start.column + length,
-                  }),
-                );
+                boundaryText.add(stretch(child, previous.position.end, afterMarker(child)));
               }
             }
             list = child;
@@ -632,15 +635,13 @@ export function collectObsidianProtections(
               while (last?.type === "list") last = last.children.at(-1)?.children.at(-1);
               if (last?.type === "code" && codeFence(source, last)?.close) tableText.add(child);
             }
+            const hyphenBreak =
+              child.type === "thematicBreak" && /^-{3,}[ \t]*$/.test(source.slice(...range(child)));
             // A compact hyphen break can underline the last physical row in
             // Live Preview, where the parser and Reading view keep a table.
             // Its pipes and padding display as heading text, so keep that
             // physical source line and both boundaries as written.
-            if (
-              previous.type === "table" &&
-              child.type === "thematicBreak" &&
-              /^-{3,}[ \t]*$/.test(source.slice(...range(child)))
-            ) {
+            if (previous.type === "table" && hyphenBreak) {
               // The delimiter is the final physical line without a body row;
               // the header's child position would protect the wrong line.
               tableText.add(
@@ -655,10 +656,7 @@ export function collectObsidianProtections(
             // where the parser closes its container before a hyphen break. Retain
             // that physical line and both boundaries: merely keeping its final
             // newline would still allow wrapping to split the displayed title.
-            if (
-              child.type === "thematicBreak" &&
-              /^-{3,}[ \t]*$/.test(source.slice(...range(child)))
-            ) {
+            if (hyphenBreak) {
               let listed = false;
               let quoted = false;
               let last: Nodes = previous;
@@ -683,25 +681,20 @@ export function collectObsidianProtections(
                 last.position.end.line === child.position.start.line - 1
               ) {
                 const [from, to] = lineAround(last.position.end.offset!);
-                const prefix = /^[ \t>]*/.exec(source.slice(from, to))![0].length;
+                const prefix = source.slice(from, prefixEnd(from, to));
                 const opening = source.slice(
                   lineAround(last.position.start.offset!)[0],
                   last.position.start.offset,
                 );
                 const contentColumn = columnAt(last.position.start.offset!);
                 const missingQuote =
-                  quoted &&
-                  (source.slice(from, from + prefix).match(/>/g)?.length ?? 0) <
-                    (opening.match(/>/g)?.length ?? 0);
+                  quoted && (prefix.match(/>/g)?.length ?? 0) < (opening.match(/>/g)?.length ?? 0);
                 const later = listed
                   ? laterLines(last.position.start.offset!, last.position.end.offset!)
                   : [];
                 const lazy =
                   later.length > 1
-                    ? later.find(([start, end]) => {
-                        const margin = /^[ \t>]*/.exec(source.slice(start, end))![0].length;
-                        return columnAt(start + margin) < contentColumn;
-                      })
+                    ? later.find(([start, end]) => columnAt(prefixEnd(start, end)) < contentColumn)
                     : undefined;
                 const lazyList = lazy !== undefined && lazy[0] < from;
                 if (missingQuote || lazyList) {
@@ -728,12 +721,11 @@ export function collectObsidianProtections(
                     // start, so this sum is its zero-based line index.
                     headingLazyLines.add(last.position.start.line + later.indexOf(lazy));
                     const [start, end] = lazy;
-                    const margin = /^[ \t>]*/.exec(source.slice(start, end))![0].length;
                     // That earlier lazy margin supplies the heading's context.
                     // Reflow can keep the final line as an exact common suffix
                     // while indenting this one. Include its first character so
                     // an insertion at the content's start is inside the range.
-                    const first = start + margin;
+                    const first = prefixEnd(start, end);
                     // Keep paired markers together if that character belongs
                     // to inline syntax, including a span opened on an earlier
                     // line. Suppressing just one delimiter is not a safe edit.
@@ -807,15 +799,7 @@ export function collectObsidianProtections(
                 // tightness, and independent marker changes can merge runs.
                 boundaryLists.add(previous);
                 boundaryLists.add(next);
-                const marker = listMarker.exec(
-                  source.slice(next.position.start.offset, next.position.start.offset! + 11),
-                );
-                const length = marker?.[0].length ?? 1;
-                end = {
-                  ...next.position.start,
-                  offset: next.position.start.offset! + length,
-                  column: next.position.start.column + length,
-                };
+                end = afterMarker(next);
               }
               boundaryText.add(stretch(child, previous.position.end, end));
             }
@@ -896,21 +880,17 @@ export function collectObsidianProtections(
                 /^[ \t>]*-[ \t]*$/.test(underline) ||
                 definitionText)
             ) {
-              const boundary = breakBefore(child, from, to);
-              let ending = from;
-              if (source[ending - 1] === "\n") ending--;
-              if (source[ending - 1] === "\r") ending--;
-              let separator = ending;
-              while (source[separator - 1] === " " || source[separator - 1] === "\t") separator--;
+              const ending = beforeBreak(source, from);
+              const separator = trimBlankEnd(source, ending);
               // Reading view can keep this underline in the paragraph. Retain
               // a suffix whose cleanup would change its preceding break (#383).
-              if (
+              const keepsSuffix =
                 readingParagraph &&
                 separator < ending &&
-                (source.endsWith("  ", ending) || escaped(source, separator))
-              )
-                boundary.position!.start.offset = separator;
-              underlines.add(boundary);
+                (source.endsWith("  ", ending) || escaped(source, separator));
+              underlines.add(
+                keepsSuffix ? withOffsets(child, separator, to) : breakBefore(child, from, to),
+              );
             }
           }
           if (child.type === "paragraph") {
@@ -939,22 +919,16 @@ export function collectObsidianProtections(
                 !/^[ \t]*$/.test(source.slice(to, lineTo))
               )
                 continue;
-              let before = lineFrom;
-              if (source[before - 1] === "\n") before--;
-              if (source[before - 1] === "\r") before--;
               boundaryText.add(
                 stretch(
                   inline,
                   {
                     ...inline.position.start,
-                    offset: before,
+                    offset: beforeBreak(source, lineFrom),
                   },
                   {
                     ...inline.position.end,
-                    offset: Math.min(
-                      source.length,
-                      lineTo + (source.startsWith("\r\n", lineTo) ? 2 : 1),
-                    ),
+                    offset: Math.min(source.length, lineTo + breakLength(source, lineTo)),
                   },
                 ),
               );
@@ -980,7 +954,7 @@ export function collectObsidianProtections(
                 if (!content.slice(label[0].length).trim()) {
                   let next = to;
                   while (next < source.length) {
-                    next += source.startsWith("\r\n", next) ? 2 : 1;
+                    next += breakLength(source, next);
                     until = lineAround(next)[1];
                     if (
                       source
@@ -992,16 +966,13 @@ export function collectObsidianProtections(
                     next = until;
                   }
                 }
-                definitionLines.add({
-                  ...child,
-                  position: {
-                    start: { ...child.position!.start, offset: from === start ? start : from - 1 },
-                    end: {
-                      ...child.position!.end,
-                      offset: until < source.length ? until + 1 : until,
-                    },
-                  },
-                });
+                definitionLines.add(
+                  withOffsets(
+                    child,
+                    from === start ? start : from - 1,
+                    until < source.length ? until + 1 : until,
+                  ),
+                );
               }
             }
           }
@@ -1053,12 +1024,8 @@ export function collectObsidianProtections(
             // enclosing item while the immediate inner item ends at this paragraph.
             if (parent.type === "listItem" && later.length > 0) {
               let lazyColumn = Infinity;
-              for (const [from, to] of later) {
-                let at = from;
-                while (at < to && (source[at] === " " || source[at] === "\t" || source[at] === ">"))
-                  at++;
-                lazyColumn = Math.min(lazyColumn, columnAt(at));
-              }
+              for (const [from, to] of later)
+                lazyColumn = Math.min(lazyColumn, columnAt(prefixEnd(from, to)));
               const retains = (item: ListItem) => {
                 const content = item.children[0]?.position?.start.offset;
                 const last = item.children.at(-1)?.position?.end.offset;
@@ -1110,7 +1077,7 @@ export function collectObsidianProtections(
         if (leaf.position!.end.offset! < tableUntil) return;
         let until = leaf.position!.end.offset!;
         for (let line = leaf.position!.end.line; line < lines.length && piped(lines[line]!); line++)
-          until += (source.startsWith("\r\n", until) ? 2 : 1) + lines[line]!.length;
+          until += breakLength(source, until) + lines[line]!.length;
         if (until > leaf.position!.end.offset!)
           tableText.add(
             stretch(
@@ -1144,11 +1111,9 @@ export function collectObsidianProtections(
           const rows = source.slice(start, end).split(lineEndingPattern);
           // A preceding leaf in another item, or the callout title alone,
           // does not continue paragraph text into this table (#759).
-          if (below && !tableOpeners.has(leaf)) {
-            let at = previous.position!.end.offset!;
-            while (source[at - 1] === " " || source[at - 1] === "\t") at--;
-            tableText.add(startingAt(leaf, at));
-          } else if (
+          if (below && !tableOpeners.has(leaf))
+            tableText.add(startingAt(leaf, trimBlankEnd(source, previous.position!.end.offset!)));
+          else if (
             paragraphTable(leaf) ||
             // Reading accepts matching trailing-only borders, but Live Preview
             // needs both outer pipes on the header and delimiter (#568).
@@ -1192,16 +1157,13 @@ export function collectObsidianProtections(
           listedDelimiter.test(source.slice(lineStart(start), end).split(lineEndingPattern)[0]!)
         ) {
           tableContinuation(leaf);
-          tableText.add({
-            ...leaf,
-            position: {
-              start: {
-                ...previous.position!.start,
-                offset: lineStart(previous.position!.start.offset!),
-              },
-              end: leaf.position!.end,
-            },
-          });
+          tableText.add(
+            withOffsets(
+              leaf,
+              lineStart(previous.position!.start.offset!),
+              leaf.position!.end.offset!,
+            ),
+          );
         }
       });
     };

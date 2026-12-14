@@ -11,7 +11,7 @@ import type { VitePressOptions } from "../../core/types.js";
 import { lineStarts } from "../source.js";
 import { mathSyntax } from "./math.js";
 
-export const containerNames = [
+const containerNames = [
   "tip",
   "info",
   "warning",
@@ -24,6 +24,8 @@ export const containerNames = [
   "v-pre",
   "code-group",
 ] as const;
+/** The containers that a `> [!NAME]` alert also opens; the other names are containers only. */
+const alertNames = ["tip", "info", "warning", "danger", "note", "important", "caution"] as const;
 const parsers = new Map<string, MarkdownIt>();
 const attributedTokens = new WeakSet<Token>();
 /** Whether the attribute syntax, `{…}`, gave a token any of its attributes. */
@@ -90,17 +92,8 @@ function parserFor(options: VitePressOptions): MarkdownIt {
   restoreEntities(parser);
   for (const name of new Set([...containerNames, ...(options.customContainers ?? [])]))
     parser.use(container, { name });
+  const recognized = new Set<string>([...alertNames, ...(options.customContainers ?? [])]);
   parser.core.ruler.after("block", "vitepress_alerts", (state) => {
-    const recognized = new Set([
-      "tip",
-      "info",
-      "warning",
-      "danger",
-      "note",
-      "important",
-      "caution",
-      ...(options.customContainers ?? []),
-    ]);
     const quotes: Token[] = [];
     let pending = 0;
     for (const token of state.tokens) {

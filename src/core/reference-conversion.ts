@@ -1,12 +1,13 @@
 import type { Definition, Image, Link, Nodes, Root } from "mdast";
 import type { Diagnostic, Document, Edit, Plugin, Workspace } from "./types.js";
 import { labelEnd, otherReading, parse, range, startsWithMarker } from "../syntax/parse.js";
-import { lineBreak } from "../syntax/source.js";
+import { lineBreak, lineEnding } from "../syntax/source.js";
 import { walk } from "../syntax/walk.js";
 import { normalizeLabel } from "../rules/links.js";
 import { emptyTitle } from "../rules/link-format.js";
 import { changesForgeHeading } from "../workspace/heading-attributes.js";
 import { semanticFingerprint, semanticFingerprintWithReferences } from "./semantics.js";
+import { splice } from "./splice.js";
 
 interface Conversion {
   node: Link | Image;
@@ -221,7 +222,7 @@ export function convertReferences(
   const reserved = new Set(normalizeLabel(source).match(/mdrefine-link-[0-9]+/g) ?? []);
   for (const identifier of existing.keys()) reserved.add(identifier);
   let number = 1;
-  const newline = source.match(lineBreak)?.[0] ?? "\n";
+  const newline = lineEnding(source);
   const additions: Addition[] = [];
   const conversions: Conversion[] = [];
   let shift = 0;
@@ -277,15 +278,8 @@ export function convertReferences(
     if (!allowed(edit)) return undefined;
     edits.push(edit);
   }
-  const parts: string[] = [];
-  let cursor = 0;
-  for (const edit of edits) {
-    parts.push(source.slice(cursor, edit.start), edit.text);
-    cursor = edit.end;
-  }
-  parts.push(source.slice(cursor));
   const parsed = parse(
-    parts.join(""),
+    splice(source, edits),
     document.dialect,
     document.path,
     plugins,

@@ -21,8 +21,9 @@ import {
   lineEnd,
   lineEnding,
   lineStart,
+  mergeRanges,
 } from "../syntax/source.js";
-import { optionsSchema as schema } from "./shared.js";
+import { located, optionsSchema as schema } from "./shared.js";
 import { obsidianTabBreak } from "./protections.js";
 
 /** A physical line: where it starts, where its content ends, and where the next line starts. */
@@ -41,21 +42,11 @@ function physicalLines(source: string): Line[] {
   if (start < source.length) lines.push({ start, end: source.length, next: source.length });
   return lines;
 }
-/** Whether the parser gave a node, perhaps one of a plugin's syntax, a source position. */
-function located(node: Nodes): boolean {
-  return node.position?.start.offset !== undefined && node.position.end.offset !== undefined;
-}
 /** Blocks whose lines hold other blocks, and blank lines between them. */
 const containers = new Set(["root", "blockquote", "list", "listItem", "footnoteDefinition"]);
-/** Sort ranges and merge those that overlap or touch. */
+/** Sort the nonempty ranges and merge those that overlap or touch. */
 function merged(ranges: [number, number][]): [number, number][] {
-  const result: [number, number][] = [];
-  for (const [start, end] of ranges.filter(([a, b]) => a < b).sort((x, y) => x[0] - y[0])) {
-    const last = result.at(-1);
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
-    else result.push([start, end]);
-  }
-  return result;
+  return mergeRanges(ranges.filter(([start, end]) => start < end));
 }
 
 /**
@@ -349,7 +340,7 @@ const thematicBreak: Rule = {
               (above.type === "paragraph" ||
                 above.type === "definition" ||
                 (document.dialect === "obsidian" && above.type === "table")))) &&
-          above.position?.end.line === node.position!.start.line - 1
+          above.position?.end.line === node.position.start.line - 1
         )
           return;
       }

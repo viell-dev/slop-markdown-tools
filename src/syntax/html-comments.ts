@@ -1,9 +1,24 @@
 /** A complete comment and its UTF-16 range within an HTML node's value. */
-export interface HtmlComment {
+interface HtmlComment {
   value: string;
   start: number;
   end: number;
 }
+
+/** Raw-text and code elements, whose content holds no comments. */
+const opaque = new Set([
+  "code",
+  "iframe",
+  "noembed",
+  "noframes",
+  "plaintext",
+  "pre",
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "xmp",
+]);
 
 /**
  * Comment boundaries for source directives, not a renderer's filtered HTML.
@@ -13,19 +28,6 @@ export interface HtmlComment {
  */
 export function htmlComments(html: string): HtmlComment[] {
   const tagStart = /<\/?([a-z][^\t\n\f\r />]*)/iy;
-  const opaque = new Set([
-    "code",
-    "iframe",
-    "noembed",
-    "noframes",
-    "plaintext",
-    "pre",
-    "script",
-    "style",
-    "textarea",
-    "title",
-    "xmp",
-  ]);
   let inside: string | undefined;
   const comments: HtmlComment[] = [];
   let at = 0;

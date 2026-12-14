@@ -207,8 +207,9 @@ export async function loadConfig(
       };
     }
   }
-  // The file as the user named it, or where the search found it.
-  const shown = explicit ?? file;
+  // The file as the user named it, or where the search found it; an empty
+  // name searches, as no name does.
+  const shown = explicit || file;
   let value: unknown = {};
   if (file && shown) {
     let text = "";

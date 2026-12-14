@@ -3,7 +3,7 @@ import type { Document } from "../core/types.js";
 import type { ObsidianBlocks } from "./obsidian-protections.js";
 import type { Point, ProtectionSource } from "./protection-source.js";
 import { codeFence } from "./fences.js";
-import { lineBreak as lineEndingPattern } from "./source.js";
+import { escaped, lineBreak, lineEnd } from "./source.js";
 
 /** Container termination and rejected tilde-fence openers can shift every later pairing. */
 export function collectContainerFences(
@@ -25,7 +25,7 @@ export function collectContainerFences(
       const run = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
       return run !== undefined && run[0] === fence[0] && run.length >= fence.length;
     };
-    const lines = text.split(lineEndingPattern);
+    const lines = text.split(lineBreak);
     // Live Preview rejects a raw backtick in tilde-fence info too. Its
     // primary closer instead opens code, shifting the later pairings (#567).
     // Use the parsed boundary: a shorter or overindented body run is no closer.
@@ -143,7 +143,7 @@ export function collectUnclosedCode(
         // fence pairings disagree, so the rest of the source must stay.
         if (
           leaf.type === "html" &&
-          leaf.value.split(lineEndingPattern).some((line) => {
+          leaf.value.split(lineBreak).some((line) => {
             const fence = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/.exec(line);
             return fence && (fence[1]![0] === "~" || !fence[2]!.includes("`"));
           })
@@ -230,9 +230,7 @@ function backtickRuns(source: string, start: number, end: number): Run[] {
     const at = start + found;
     let after = at;
     while (after < end && source[after] === "`") after++;
-    let slashes = 0;
-    while (source[at - 1 - slashes] === "\\") slashes++;
-    const from = slashes % 2 === 0 ? at : at + 1;
+    const from = escaped(source, at) ? at + 1 : at;
     if (after > from) runs.push([from, after - from]);
     found = text.indexOf("`", after - start);
   }
@@ -259,10 +257,7 @@ function unclosedRuns(source: string, start: number, end: number): Run[] {
   for (let index = 0; index < runs.length; index++) {
     const run = runs[index]!;
     const close = next[index]!;
-    if (
-      close < 0 ||
-      (run[1] < 3 && lineEndingPattern.test(source.slice(run[0] + run[1], runs[close]![0])))
-    )
+    if (close < 0 || (run[1] < 3 && lineBreak.test(source.slice(run[0] + run[1], runs[close]![0]))))
       open.push(run);
     else index = close;
   }
@@ -279,9 +274,9 @@ function carried(source: string, runs: Run[]): number | undefined {
   let open: Run | undefined;
   /** Where the line of the open run ends, and that of the current one. */
   let openLineEnd = 0;
-  let lineEnd = -1;
+  let runLineEnd = -1;
   for (const run of runs) {
-    if (run[0] >= lineEnd) lineEnd = lineBreak(source, run[0]);
+    if (run[0] >= runLineEnd) runLineEnd = lineEnd(source, run[0]);
     if (open !== undefined) {
       const sameLine = run[0] < openLineEnd;
       if (run[1] === open[1] && (open[1] >= 3 || sameLine)) {
@@ -292,14 +287,7 @@ function carried(source: string, runs: Run[]): number | undefined {
       if (open[1] >= 3 || sameLine) continue;
     }
     open = run;
-    openLineEnd = lineEnd;
+    openLineEnd = runLineEnd;
   }
   return open !== undefined && open[1] >= 3 ? open[1] : undefined;
-}
-
-/** The offset of the first line break at or after `from`, or the length of `source`. */
-function lineBreak(source: string, from: number): number {
-  for (let at = from; at < source.length; at++)
-    if (source[at] === "\n" || source[at] === "\r") return at;
-  return source.length;
 }

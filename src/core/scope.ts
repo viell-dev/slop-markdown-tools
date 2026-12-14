@@ -1,5 +1,6 @@
 import type { Nodes, Root } from "mdast";
 import { range } from "../syntax/parse.js";
+import { breakLength, lineBounds } from "../syntax/source.js";
 import type { Edit, SourceRange } from "./types.js";
 
 /**
@@ -15,16 +16,17 @@ const containers = new Set<Nodes["type"]>([
   "footnoteDefinition",
 ]);
 
+/** Whether `start` and `end` are integer offsets with 0 <= start <= end <= `length`. */
+export function validRange(start: number, end: number, length: number): boolean {
+  return (
+    Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end <= length
+  );
+}
+
 /** Stops with an error for ranges that are not half-open offsets into `source`. */
 export function checkRanges(ranges: readonly SourceRange[], source: string): void {
   for (const item of ranges)
-    if (
-      !Number.isInteger(item.start) ||
-      !Number.isInteger(item.end) ||
-      item.start < 0 ||
-      item.end < item.start ||
-      item.end > source.length
-    )
+    if (!validRange(item.start, item.end, source.length))
       throw new Error(
         `Invalid range ${JSON.stringify({ start: item.start, end: item.end })}: a range needs integer offsets with 0 <= start <= end <= ${source.length}.`,
       );
@@ -49,11 +51,9 @@ function leafBlocks(tree: Root, source: string): Block[] {
     for (const child of node.children)
       if (containers.has(child.type)) visit(child);
       else {
-        let [start, end] = range(child);
-        while (start > 0 && source[start - 1] !== "\n" && source[start - 1] !== "\r") start--;
-        while (end < source.length && source[end] !== "\n" && source[end] !== "\r") end++;
+        const [start, end] = lineBounds(source, ...range(child));
         const before = source.endsWith("\r\n", start) ? 2 : start > 0 ? 1 : 0;
-        const after = source.startsWith("\r\n", end) ? 2 : end < source.length ? 1 : 0;
+        const after = end < source.length ? breakLength(source, end) : 0;
         blocks.push({ lines: [start, end], scope: [start - before, end + after] });
       }
   };

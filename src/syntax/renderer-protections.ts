@@ -15,7 +15,7 @@ import { collectVitePressListProtections } from "./vitepress/lists.js";
  * Positioned source regions whose renderer readings differ from the primary tree.
  * Sets retain original nodes where possible and copies only for extended ranges.
  */
-export interface RendererProtections {
+interface RendererProtections {
   /**
    * Paragraphs, and headings underlined with `===` or `---`, whose text starts
    * with a list marker, and the text that renderers read as continuing it. In
@@ -287,52 +287,16 @@ export function rendererProtections(document: Document): RendererProtections {
   const boundaryText = collectGithubMathProtections(document);
   collectGithubLazyHtmlProtections(document, boundaryText);
   collectGithubDefinitionUnderlines(document, boundaryText);
-  const {
-    unclosedCode,
-    htmlCodeToEnd,
-    htmlText,
-    blockHtmlText,
-    underlines,
-    widgetHeadings,
-    headingLazyLines,
-    lazyItems,
-    footnoteText,
-    definitionCode,
-    definitionLines,
-    openFences,
-    tableText,
-    tabText,
-    itemHtml,
-    commentText,
-    boundaryLists,
-    indentLists,
-  } = collectObsidianProtections(document, positions, text, boundaryText);
-  collectForgeProtections(document, positions, tableText, boundaryText);
-  collectVitePressListProtections(document, boundaryLists);
-  const result = {
+  const obsidian = collectObsidianProtections(document, positions, text, boundaryText);
+  collectForgeProtections(document, positions, obsidian.tableText, boundaryText);
+  collectVitePressListProtections(document, obsidian.boundaryLists);
+  const result: RendererProtections = {
     text,
     nested,
     next,
     descriptions,
-    unclosedCode,
-    htmlCodeToEnd,
-    htmlText,
-    blockHtmlText,
-    underlines,
-    widgetHeadings,
-    headingLazyLines,
-    lazyItems,
-    footnoteText,
-    definitionCode,
-    definitionLines,
-    openFences,
-    tableText,
-    tabText,
-    itemHtml,
-    commentText,
+    ...obsidian,
     boundaryText,
-    boundaryLists,
-    indentLists,
   };
   found.set(document.tree, result);
   return result;

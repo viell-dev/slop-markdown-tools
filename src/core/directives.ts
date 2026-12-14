@@ -6,7 +6,7 @@ import { htmlComments } from "../syntax/html-comments.js";
 import { isComponentBlock, isProjectedLiteral } from "../syntax/vitepress/projection.js";
 
 /** A suppression directive and the rules it names, `*` for all of them. */
-export interface Directive {
+interface Directive {
   kind: "disable-next-line" | "disable" | "enable";
   rules: Set<string>;
 }

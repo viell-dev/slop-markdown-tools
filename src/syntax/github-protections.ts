@@ -1,6 +1,7 @@
 import type { Nodes, Parents } from "mdast";
 import type { Document } from "../core/types.js";
-import { leaves } from "./protection-source.js";
+import { leaves, withOffsets } from "./protection-source.js";
+import { lineBreakMatcher, lineEnd, lineStart, nextTabStop } from "./source.js";
 
 /** GitHub's display-math paragraph can carry through a following native heading. */
 export function collectGithubMathProtections(document: Document): Set<Nodes> {
@@ -56,7 +57,7 @@ export function collectGithubMathProtections(document: Document): Set<Nodes> {
 export const tagLine =
   /^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^ \t\r\n"'=<>`]+))?)*[ \t]*\/?>|<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$/;
 /** The line break before the next line of only spaces and tabs, through that line's break. */
-const blankLine = /(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n|$)/g;
+const blankLine = /(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n|$)/;
 
 /** A container open around a paragraph, and how a later line continues it. */
 interface Open {
@@ -84,13 +85,12 @@ export function collectGithubLazyHtmlProtections(
 ): void {
   const { source, dialect, tree } = document;
   if (dialect !== "github" || !source.includes("<")) return;
+  const blankLines = new RegExp(blankLine.source, "g");
   /** The visual column of `offset` on its line, with tabs to multiples of four. */
   const columnOf = (offset: number) => {
-    let start = offset;
-    while (start > 0 && source[start - 1] !== "\n" && source[start - 1] !== "\r") start--;
     let column = 0;
-    for (let at = start; at < offset; at++)
-      column = source[at] === "\t" ? column + 4 - (column % 4) : column + 1;
+    for (let at = lineStart(source, offset); at < offset; at++)
+      column = source[at] === "\t" ? nextTabStop(column) : column + 1;
     return column;
   };
   /**
@@ -101,7 +101,7 @@ export function collectGithubLazyHtmlProtections(
     let at = from;
     let column = 0;
     const advance = () => {
-      column = source[at] === "\t" ? column + 4 - (column % 4) : column + 1;
+      column = source[at] === "\t" ? nextTabStop(column) : column + 1;
       at++;
     };
     for (const open of chain) {
@@ -120,7 +120,7 @@ export function collectGithubLazyHtmlProtections(
         let indent = matchedColumn;
         let text = matchedAt;
         while (text < to && (source[text] === " " || source[text] === "\t")) {
-          indent = source[text] === "\t" ? indent + 4 - (indent % 4) : indent + 1;
+          indent = source[text] === "\t" ? nextTabStop(indent) : indent + 1;
           text++;
         }
         return indent - matchedColumn <= 3 && tagLine.test(source.slice(text, to))
@@ -146,14 +146,13 @@ export function collectGithubLazyHtmlProtections(
       nextTag = source.indexOf("<", from);
       if (nextTag < 0) nextTag = source.length;
     }
-    let to = from;
-    while (to < source.length && source[to] !== "\n" && source[to] !== "\r") to++;
+    const to = lineEnd(source, from);
     if (nextTag >= to) return to;
     const ended = endedBy(from, to, chain);
     if (!ended) return to;
     if (!(from >= searched[0] && from < searched[1])) {
-      blankLine.lastIndex = to;
-      const blank = blankLine.exec(source);
+      blankLines.lastIndex = to;
+      const blank = blankLines.exec(source);
       searched = [from, blank ? blank.index + blank[0].length : source.length];
     }
     // Later tag lines of one stretch usually repeat its range.
@@ -187,11 +186,8 @@ export function collectGithubLazyHtmlProtections(
         if (
           (previous?.type === "paragraph" || previous?.type === "definition") &&
           previous.position?.end.line === node.position!.start.line - 1
-        ) {
-          let from = start;
-          while (from > 0 && source[from - 1] !== "\n" && source[from - 1] !== "\r") from--;
-          scanLine(from, chain);
-        }
+        )
+          scanLine(lineStart(source, start), chain);
         if (paragraphText(node))
           for (let at = start; at < end; at++) {
             if (source[at] !== "\n" && source[at] !== "\r") continue;
@@ -234,13 +230,7 @@ export function collectGithubLazyHtmlProtections(
       else high = middle;
     }
     if (low > 0) end = Math.max(end, roots[low - 1]!.position!.end.offset!);
-    boundaryText.add({
-      ...unit,
-      position: {
-        start: unit.position!.start,
-        end: { ...unit.position!.end, offset: end },
-      },
-    });
+    boundaryText.add(withOffsets(unit, unit.position!.start.offset!, end));
   }
 }
 
@@ -263,7 +253,7 @@ export function collectGithubDefinitionUnderlines(
   if (dialect !== "github") return;
   const adjacent = (above: Nodes | undefined, below: Nodes) =>
     above?.position !== undefined && above.position.end.line === below.position!.start.line - 1;
-  const lineBreak = /\r\n?|\n/g;
+  const lineBreak = lineBreakMatcher();
   const visit = (parent: Parents) => {
     parent.children.forEach((child, index) => {
       if ("children" in child && !leaves.has(child.type)) visit(child);
@@ -285,13 +275,7 @@ export function collectGithubDefinitionUnderlines(
       while (before > 0 && source[before - 1] !== "\n" && source[before - 1] !== "\r") before--;
       before--;
       if (source[before] === "\n" && source[before - 1] === "\r") before--;
-      boundaryText.add({
-        ...child,
-        position: {
-          start: { ...child.position!.start, offset: before },
-          end: { ...child.position!.end, offset: after.index + after[0].length },
-        },
-      });
+      boundaryText.add(withOffsets(child, before, after.index + after[0].length));
     });
   };
   visit(tree);

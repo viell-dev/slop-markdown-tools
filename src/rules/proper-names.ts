@@ -21,12 +21,15 @@ export const properNames: Rule = {
     const names = (options.names as string[] | undefined) ?? [];
     if (!names.length) return [];
     const allowed = new Set(names);
-    const spellings = new Map<string, string[]>();
-    const fold = (text: string) => text.toUpperCase().toLowerCase();
-    for (const name of names) {
-      const key = fold(name);
-      spellings.set(key, [...(spellings.get(key) ?? []), name]);
-    }
+    // The configured spellings of a match, compared as the pattern compares
+    // them: the `iu` flags fold case differently from `toLowerCase`, so that
+    // `STRAẞE` matches `Straße`, whose lowercase forms differ.
+    const variants = names.map((name) => ({
+      name,
+      same: new RegExp(`^(?:${escape(name)})$`, "iu"),
+    }));
+    const spellings = (match: string) =>
+      variants.filter(({ same }) => same.test(match)).map(({ name }) => name);
     const pattern = new RegExp(
       "(?<![\\p{L}\\p{M}\\p{N}\\p{Pc}])(?:" +
         [...names]
@@ -60,8 +63,7 @@ export const properNames: Rule = {
         findings.push({
           start: starts[at]!,
           end: ends[end - 1]!,
-          message: `Use the configured capitalization ${spellings
-            .get(fold(match[0]))!
+          message: `Use the configured capitalization ${spellings(match[0])
             .map((name) => JSON.stringify(name))
             .join(" or ")} instead of ${JSON.stringify(match[0])}.`,
         });

@@ -7,7 +7,7 @@ import { range } from "./parse.js";
  * space at the end of a block, or alone on the block's last line, such as
  * after a list or a quote.
  */
-export const blockIdentifierSource = /(?:^|[ \t\r\n])\^([A-Za-z0-9-]+)[ \t]*$/;
+const blockIdentifierSource = /(?:^|[ \t\r\n])\^([A-Za-z0-9-]+)[ \t]*$/;
 
 /**
  * The block identifier that ends a paragraph or heading, without its `^`, and
