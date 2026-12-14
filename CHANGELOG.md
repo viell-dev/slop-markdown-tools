@@ -11,6 +11,12 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ## Unreleased
 
+### Changed
+
+- The command line starts faster: `--help` and `--version` no longer load the
+  engine, and each command loads only the modules it uses
+  ([#1059](https://github.com/viell-dev/slop-markdown-tools/pull/1059)).
+
 ### Fixed
 
 - `content/proper-names` reports a name written in capitals that only Unicode

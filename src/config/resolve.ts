@@ -1,12 +1,19 @@
-import { Ajv } from "ajv";
+import { Ajv, type ValidateFunction } from "ajv";
 import { Minimatch } from "minimatch";
 import { configErrors } from "./problems.js";
 import { deepFreeze } from "../core/frozen.js";
+import {
+  aliasesOf,
+  canonicalDialect,
+  dialectAliases,
+  dialects,
+  fallbackDialect,
+  knownDialect,
+} from "./dialects.js";
 import type {
   Config,
   CodeFormatter,
   Dialect,
-  DialectName,
   JsonSchemaObject,
   Override,
   Plugin,
@@ -16,43 +23,7 @@ import type {
   Severity,
 } from "../core/types.js";
 
-/**
- * Alias names that select an existing dialect, mapped to that dialect:
- * Codeberg runs Forgejo's renderer. The table is frozen.
- */
-export const dialectAliases: Readonly<Record<Exclude<DialectName, Dialect>, Dialect>> =
-  Object.freeze({ codeberg: "forgejo" });
-/** The dialects, in the order the documentation lists them. The list is frozen. */
-export const dialects: readonly Dialect[] = Object.freeze([
-  "commonmark",
-  "github",
-  "forgejo",
-  "gitea",
-  "obsidian",
-  "vitepress",
-]);
-/**
- * The dialect assumed when nothing names one and the caller knows no better.
- * GitHub's syntax is the common base of the Forgejo, Gitea, and Obsidian
- * dialects, so a table or a footnote written for any of them is not read as an
- * ordinary paragraph and reflowed.
- */
-export const fallbackDialect: Dialect = "github";
-/**
- * The dialect that `name` stands for: an alias's dialect, or `name` itself.
- * A name that is neither is returned as it is.
- */
-export function canonicalDialect(name: DialectName): Dialect {
-  return Object.hasOwn(dialectAliases, name)
-    ? dialectAliases[name as keyof typeof dialectAliases]
-    : (name as Dialect);
-}
-/** The dialect that `name` stands for, or an error that says what was named. */
-export function knownDialect(name: DialectName, what = "dialect"): Dialect {
-  const dialect = canonicalDialect(name);
-  if (!dialects.includes(dialect)) throw new Error(`Unknown ${what}: ${String(name)}`);
-  return dialect;
-}
+export { aliasesOf, canonicalDialect, dialectAliases, dialects, fallbackDialect, knownDialect };
 
 /**
  * The built-in presets by name. The table and everything in it are frozen, so
@@ -125,10 +96,6 @@ export const presets: Readonly<Record<string, Readonly<Config>>> = {
   },
 };
 deepFreeze(presets);
-/** The other names that select `dialect`, as `codeberg` for `forgejo`. */
-export function aliasesOf(dialect: Dialect): string[] {
-  return Object.entries(dialectAliases).flatMap(([alias, of]) => (of === dialect ? [alias] : []));
-}
 
 // Each dialect is followed by its aliases, as the command line lists them.
 const dialectNames = dialects.flatMap((dialect) => [dialect, ...aliasesOf(dialect)]);
@@ -302,7 +269,9 @@ export const configSchema: JsonSchemaObject = deepFreeze({
     },
   },
 });
-const validate = new Ajv({ allErrors: true }).compile<Config>(configSchema);
+// Schema compilation took about 100 ms in the CLI startup profile. Revisit
+// first-use compilation if Ajv's compilation cost becomes negligible.
+let configValidator: ValidateFunction<Config> | undefined;
 function formatterProblem(
   formatters: readonly CodeFormatter[] | false | undefined,
   where: string,
@@ -332,6 +301,7 @@ function formatterProblem(
 }
 /** What is wrong with `value` as a configuration, in plain words, or undefined when it is valid. */
 export function configProblem(value: unknown): string | undefined {
+  const validate = (configValidator ??= new Ajv({ allErrors: true }).compile<Config>(configSchema));
   if (!validate(value)) return configErrors(validate.errors ?? [], value, dialectNames);
   const sourceDirectory = (directory: string | undefined, where: string) => {
     if (directory === undefined) return undefined;
