@@ -20,6 +20,10 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 - `--config ""`, as from an unset shell variable, applies the configuration file
   that the search finds, as no `--config` does, instead of the defaults
   ([#1054](https://github.com/viell-dev/slop-markdown-tools/pull/1054)).
+- On Windows, `loadCompetitorConfig` leaves out the patterns of a tool
+  configuration on another drive than its `destination`, as for unrelated
+  folders, instead of carrying them over as globs that never match
+  ([#1057](https://github.com/viell-dev/slop-markdown-tools/pull/1057)).
 
 ### Maintenance
 
@@ -29,6 +33,9 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 - Share the repeated source idioms of the syntax and core layers, such as line
   ending lengths, range merging and an edit's changed span, as named helpers
   ([#1055](https://github.com/viell-dev/slop-markdown-tools/pull/1055)).
+- Share the path, error, real path and CLI report helpers of the command line,
+  configuration and workspace modules
+  ([#1057](https://github.com/viell-dev/slop-markdown-tools/pull/1057)).
 
 ## 0.9.1 - 2026-12-13
 
