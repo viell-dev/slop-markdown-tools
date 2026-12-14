@@ -1,6 +1,5 @@
 import path from "node:path";
 import type { Code, Yaml } from "mdast";
-import { Minimatch } from "minimatch";
 import {
   format,
   lint,
@@ -13,7 +12,7 @@ import type { Toml } from "./front-matter.js";
 import { frontmatterEnd } from "../syntax/vitepress/reader.js";
 import { frontMatterEdits, frontMatterBody } from "./front-matter.js";
 import { diagnostic, sortDiagnostics } from "../core/diagnostics.js";
-import { resolveConfig, setting } from "../config/resolve.js";
+import { compiledPattern, resolveConfig, setting } from "../config/resolve.js";
 import type { Diagnostic, Document, Edit, FormatResult, ProcessOptions } from "../core/types.js";
 import { suppressions } from "../core/directives.js";
 import { covers, holds, moved } from "../core/scope.js";
@@ -23,6 +22,7 @@ import { lineEnding, lineStarts } from "../syntax/source.js";
 import { walk } from "../syntax/walk.js";
 import { codeEdits } from "./fences.js";
 import { runFormatter } from "./command.js";
+import { errorMessage } from "../workspace/errors.js";
 
 /** Node host options for Markdown formatting and explicitly configured code tools. */
 export interface CodeFormatOptions extends ProcessOptions {
@@ -90,14 +90,12 @@ export async function formatWithCode(
   const config = resolveConfig(options);
   if (!config.codeFormatters.length || first.scope?.length === 0) return first;
   const cwd = path.resolve(options.cwd ?? process.cwd());
-  const filename = path.resolve(cwd, options.path ?? "document.md");
-  // As for overrides, minimatch reads a backslash as a separator only on Windows (#1000).
   const named = options.path ?? "document.md";
+  const filename = path.resolve(cwd, named);
+  // As for overrides, minimatch reads a backslash as a separator only on Windows (#1000).
   const routes = config.codeFormatters.map((formatter) => ({
     formatter,
-    excluded: (formatter.exclude ?? []).some((pattern) =>
-      new Minimatch(pattern, { dot: true }).match(named),
-    ),
+    excluded: (formatter.exclude ?? []).some((pattern) => compiledPattern(pattern)(named)),
   }));
   const route = (language: string): (typeof routes)[number] | undefined =>
     routes.find(({ formatter }) => formatter.languages.includes(language)) ??
@@ -106,7 +104,9 @@ export async function formatWithCode(
     );
   let output = first.output;
   const mark = splitByteOrderMark(output)[0];
-  let document = parse(output, config.dialect, options.path, options.plugins, config.vitepress);
+  const parseDocument = (text: string) =>
+    parse(text, config.dialect, options.path, options.plugins, config.vitepress);
+  let document = parseDocument(output);
   let nodes = blocks(document);
   let suppressed = suppressions(document);
   let scope = first.scope;
@@ -125,11 +125,8 @@ export async function formatWithCode(
     if (!selected || selected.excluded) continue;
     const [start, end] = range(node);
     const extent = { start: start + mark.length, end: end + mark.length, text: "" };
-    if (
-      (scope && !holds(scope, extent)) ||
-      suppressed(engineRule, { start, end, edit: { start, end, text: "" }, message: "" })
-    )
-      continue;
+    const probe = { start, end, edit: { start, end, text: "" }, message: "" };
+    if ((scope && !holds(scope, extent)) || suppressed(engineRule, probe)) continue;
     const fail = (reason: string) =>
       reported.push(
         diagnostic(lineStarts(output), engineRule, "error", {
@@ -147,7 +144,7 @@ export async function formatWithCode(
         filename,
       );
     } catch (error) {
-      fail(error instanceof Error ? error.message : String(error));
+      fail(errorMessage(error));
       continue;
     }
     const candidate = metadata
@@ -156,13 +153,7 @@ export async function formatWithCode(
           document,
           node,
           formatted,
-          normalizeFence &&
-            !suppressed("style/code-fence", {
-              start,
-              end,
-              edit: { start, end, text: "" },
-              message: "",
-            }),
+          normalizeFence && !suppressed("style/code-fence", probe),
         );
     if (!candidate || candidate.value === node.value) continue;
     const expected = metadata
@@ -181,7 +172,7 @@ export async function formatWithCode(
     let accepted = false;
     for (const edits of candidate.choices) {
       const bare = applyEdits(document.source, edits);
-      const tried = parse(bare, config.dialect, options.path, options.plugins, config.vitepress);
+      const tried = parseDocument(bare);
       if (semanticFingerprint(tried, options.workspace) !== expected) continue;
       const full = edits.map((edit) => ({
         ...edit,

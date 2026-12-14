@@ -3,6 +3,7 @@ import type { Document, Edit } from "../core/types.js";
 import { range } from "../syntax/parse.js";
 import { codeFence } from "../syntax/fences.js";
 import { lineBreak, lineEnd, lineEnding, lineStart } from "../syntax/source.js";
+import { normalizeOutput } from "./output.js";
 
 /** Alternative safe reconstructions; the caller must verify the complete tree. */
 export function codeEdits(
@@ -16,8 +17,7 @@ export function codeEdits(
   if (!fence || fence.marker === "$") return undefined;
   const [, end] = range(node);
   const newline = lineEnding(source);
-  const normalized = output.replace(/\r\n|\r/g, "\n");
-  const value = normalized.endsWith("\n") ? normalized.slice(0, -1) : normalized;
+  const value = normalizeOutput(output);
   const openEnd = lineEnd(source, fence.open[1]);
   const afterOpen =
     openEnd + (source.startsWith("\r\n", openEnd) ? 2 : openEnd < source.length ? 1 : 0);

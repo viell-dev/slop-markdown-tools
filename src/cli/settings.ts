@@ -17,19 +17,22 @@ export interface RuleChange {
   readonly written: string;
 }
 /** A `--rule` with the rule that it names and its change to that rule's setting. */
-interface Patch {
+type Patch = {
   readonly change: RuleChange;
   readonly id: string;
-  readonly severity?: Severity;
-  readonly options?: Record<string, unknown>;
-}
+} & (
+  | { readonly severity: Severity; readonly options?: never }
+  | { readonly severity?: never; readonly options: Record<string, unknown> }
+);
 /** The settings that the command line changes in the configuration in effect. */
-export interface Adjustments {
+interface Adjustments {
   readonly extends?: readonly string[];
   readonly dialect?: DialectName;
   readonly rules?: readonly RuleChange[];
 }
-const severities: readonly string[] = ["off", "warn", "error"];
+function isSeverity(value: string): value is Severity {
+  return value === "off" || value === "warn" || value === "error";
+}
 /** A JSON number, which is how a number is written on the command line too. */
 const number = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 /** The presets of an `--extends`: comma-separated names, added to those of earlier ones. */
@@ -79,7 +82,7 @@ export function ruleChange(text: string, previous: readonly RuleChange[] = []): 
       "Write <id>=<severity> or <id>.<option>=<value>, as in style/emphasis=off or style/wrap.width=100.",
     );
   const written = text.slice(equals + 1);
-  if (id === key && !severities.includes(written))
+  if (id === key && !isSeverity(written))
     throw new InvalidArgumentError(`${severityProblem(written)}.`);
   return [...previous, { text, key, written }];
 }
@@ -92,9 +95,8 @@ export function ruleChange(text: string, previous: readonly RuleChange[] = []): 
 function patch(change: RuleChange, ids: readonly string[]): Patch {
   const { text, key, written } = change;
   if (ids.includes(key)) {
-    if (!severities.includes(written))
-      throw new Error(`--rule ${text}: ${severityProblem(written)}`);
-    return { change, id: key, severity: written as Severity };
+    if (!isSeverity(written)) throw new Error(`--rule ${text}: ${severityProblem(written)}`);
+    return { change, id: key, severity: written };
   }
   const id = ids
     .filter((candidate) => key.startsWith(`${candidate}.`))
@@ -151,13 +153,14 @@ export function adjust(
   const ids = Object.keys(registry);
   const patches = changes.map((change) => patch(change, ids));
   const base = baseRules(result, plugins);
-  for (const { id, severity, options } of patches) {
+  for (const patch of patches) {
+    const { id } = patch;
     const previous = Object.hasOwn(rules, id)
       ? rules[id]
       : Object.hasOwn(base, id)
         ? base[id]
         : undefined;
-    rules[id] = patchSetting(previous, options ? { options } : { severity: severity! });
+    rules[id] = patchSetting(previous, patch);
   }
   const flags = (named: readonly Patch[]) =>
     named.map(({ change }) => `--rule ${change.text}`).join(", ");
