@@ -170,6 +170,13 @@ it("handles overlapping names, Unicode word boundaries and literal punctuation",
     check("Javascript javascript\n", names, { names: ["JavaScript", "Javascript"] }),
   ).toHaveLength(1);
 });
+it("names the configured spelling of a match that only Unicode case folding equates", () => {
+  // `ẞ` folds to `ß`, while `Straße` uppercases to `STRASSE`.
+  const [finding, ...rest] = check("STRAẞE strasse Straße\n", names, { names: ["Straße"] });
+  expect(rest).toEqual([]);
+  expect(finding).toMatchObject({ start: 0, end: 6 });
+  expect(finding?.message).toBe('Use the configured capitalization "Straße" instead of "STRAẞE".');
+});
 it("checks visible HTML text but never attributes or comments", () => {
   const source =
     '<div title="javascript">javascript</div>\n\n<!-- javascript -->\n\n<span title="javascript">javascript</span>\n';
