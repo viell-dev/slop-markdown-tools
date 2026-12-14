@@ -1,7 +1,7 @@
 import { walk } from "../syntax/walk.js";
-import type { Paragraph } from "mdast";
+import type { Paragraph, Root } from "mdast";
 import type { Dialect, Document } from "../core/types.js";
-import { range, startsWithMarker } from "../syntax/parse.js";
+import { hasSyntaxPlugins, range, startsWithMarker } from "../syntax/parse.js";
 import { countBelow, escaped, lineStart } from "../syntax/source.js";
 import { type Range } from "./shared.js";
 import { lineBounds, lineBreak } from "../syntax/source.js";
@@ -86,14 +86,24 @@ function inForgeMath(document: Document, start: number, end: number): boolean {
   );
 }
 
+const titlesByTree = new WeakMap<Root, readonly Range[]>();
+
 /**
  * The first lines of the document's Obsidian callouts and GitHub, Forgejo, or
  * Gitea alerts, from the marker on, which hold an Obsidian callout's title and
- * an alert's marker on its own.
+ * an alert's marker on its own. Found once for the rules that share them, and
+ * not at all without a `>`, which every block quote of the built-in grammar
+ * starts with: measured with the emphasis rules' shortcuts (see
+ * `characterGroup`). A plugin's tree may hold block quotes of its own.
  */
-function calloutTitles(document: Document): Range[] {
+function calloutTitles(document: Document): readonly Range[] {
+  const known = titlesByTree.get(document.tree);
+  if (known) return known;
   const titles: Range[] = [];
-  if (document.dialect !== "commonmark")
+  if (
+    document.dialect !== "commonmark" &&
+    (hasSyntaxPlugins(document) || document.source.includes(">"))
+  )
     walk(document.tree, "blockquote", (quote) => {
       const first = quote.children[0];
       if (first?.type !== "paragraph") return;
@@ -101,6 +111,7 @@ function calloutTitles(document: Document): Range[] {
       const end = lineBounds(document.source, start, start)[1];
       if (startsWithMarker(document.source.slice(start, end), first)) titles.push([start, end]);
     });
+  titlesByTree.set(document.tree, titles);
   return titles;
 }
 
@@ -155,6 +166,8 @@ const obsidianOpaque = new Set(["inlineCode", "inlineMath", "wikiLink", "obsidia
  * reads.
  */
 function misreadTable(text: string): boolean {
+  // Most text has no `|`, and needs no split.
+  if (!text.includes("|")) return false;
   const second = text.split(lineBreak, 2)[1];
   return second !== undefined && second.includes("|") && delimiterRow.test(second);
 }

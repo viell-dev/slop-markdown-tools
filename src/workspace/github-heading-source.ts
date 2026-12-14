@@ -1,7 +1,8 @@
 import type { Nodes, Root } from "mdast";
 import type { Document } from "../core/types.js";
+import { hasSyntaxPlugins } from "../syntax/parse.js";
 import { walk } from "../syntax/walk.js";
-import { htmlTokens, htmlView, htmlFlow, htmlViewUncertain } from "./html.js";
+import { containsHtml, htmlTokens, htmlView, htmlFlow, htmlViewUncertain } from "./html.js";
 
 type Tokens = ReturnType<typeof htmlTokens>;
 const heading = /^h[1-6]$/;
@@ -99,11 +100,20 @@ export function githubHeadingLimit(document: Document): number | undefined {
   const known = cached.get(document.tree);
   if (known) return known.start;
   let start: number | undefined;
+  // Only raw HTML makes anchors uncertain: without it, a node's view is text,
+  // with no tags to read (see `htmlViewText`). Raw HTML holds source text in
+  // the built-in grammar, so a source without `<` has no tags at all. A
+  // plugin's tree may hold HTML of its own.
+  if (!hasSyntaxPlugins(document) && !document.source.includes("<")) {
+    cached.set(document.tree, { start });
+    return start;
+  }
   walk(document.tree, (node, _index, parent) => {
     if (start !== undefined) return;
     const options = { tagfilter: "github" as const, flow: htmlFlow(node, parent) };
     let uncertain =
       (node.type === "heading" &&
+        containsHtml(node) &&
         (htmlViewUncertain(node, options) || structural(htmlTokens(htmlView(node, options))))) ||
       (node.type === "html" && htmlViewUncertain(node, options));
     // Cell boundaries close ordinary headings, including an open div. Raw
@@ -112,6 +122,7 @@ export function githubHeadingLimit(document: Document): number | undefined {
     if (node.type === "table")
       uncertain = node.children.some((row) =>
         row.children.some((cell) => {
+          if (!containsHtml(cell)) return false;
           if (htmlViewUncertain(cell, options)) return true;
           const tokens = htmlTokens(htmlView(cell, options));
           return (
@@ -124,7 +135,7 @@ export function githubHeadingLimit(document: Document): number | undefined {
           );
         }),
       );
-    if (node.type === "paragraph" || htmlFlow(node, parent)) {
+    if ((node.type === "paragraph" && containsHtml(node)) || htmlFlow(node, parent)) {
       const result = htmlViewUncertain(node, options)
         ? { uncertain: true, known: 0 }
         : rawHeading(htmlTokens(htmlView(node, options)));

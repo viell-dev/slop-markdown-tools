@@ -177,7 +177,7 @@ function headingEndings(document: Document): Map<Heading, Trailing | null | unde
       let ending = trailingText(heading, document.source);
       const suffix = attributed.has(node.position!.start.line - 1)
         ? /\s*\{[^{}]*\}$/u
-        : document.dialect === "obsidian" && blockIdentifier(document.source, node)
+        : document.dialect === "obsidian" && blockIdentifier(document, node)
           ? /\s+\^[A-Za-z0-9-]+$/u
           : undefined;
       if (ending && suffix) {
@@ -223,7 +223,7 @@ function plain(node: PhrasingContent): boolean {
 function emphasisOnly(document: Document, paragraph: Nodes): Emphasis | Strong | undefined {
   if (paragraph.type !== "paragraph") return undefined;
   const identifier =
-    document.dialect === "obsidian" ? blockIdentifier(document.source, paragraph) : undefined;
+    document.dialect === "obsidian" ? blockIdentifier(document, paragraph) : undefined;
   const shown = paragraph.children.filter(
     (child) =>
       child.type !== "html" &&
@@ -310,7 +310,7 @@ export const structureRules: Record<string, Rule> = {
           return "children" in node ? node.children.map(rendered).join("") : textContent(node);
         };
         let text = rendered(shown).replace(/\s+/gu, " ").trim();
-        if (doc.dialect === "obsidian" && blockIdentifier(doc.source, heading))
+        if (doc.dialect === "obsidian" && blockIdentifier(doc, heading))
           text = text.replace(/\s+\^[A-Za-z0-9-]+$/u, "");
         if (doc.dialect === "vitepress" && doc.vitepress?.attrs !== false) {
           let lines = attributed.get(doc);

@@ -1,11 +1,23 @@
 import type { Nodes, Root } from "mdast";
 import type { Extension } from "micromark-util-types";
 
-/** Definitions in content interrupted by a table are visible prose on GitHub (#732). */
-export function githubTableDefinitions(tree: Root): Set<number> {
+/**
+ * The nodes that hold definitions and tables, or lists of items that do, as
+ * the built-in grammar reads them. Other nodes hold neither, so their inline
+ * content is not walked; this is one of the parse shortcuts measured in
+ * `parse`. Add any new built-in container of blocks here.
+ */
+const flowParents = new Set(["root", "blockquote", "list", "listItem", "footnoteDefinition"]);
+
+/**
+ * Definitions in content interrupted by a table are visible prose on GitHub (#732).
+ * A tree read with `pluginSyntax` is searched whole, since a plugin's nodes can
+ * hold either.
+ */
+export function githubTableDefinitions(tree: Root, pluginSyntax = true): Set<number> {
   const offsets = new Set<number>();
   function visit(node: Nodes) {
-    if (!("children" in node)) return;
+    if (!("children" in node) || (!pluginSyntax && !flowParents.has(node.type))) return;
     const children = node.children;
     let definitions: number[] = [];
     let end = -1;

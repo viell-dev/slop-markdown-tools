@@ -16,6 +16,9 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 - The command line starts faster: `--help` and `--version` no longer load the
   engine, and each command loads only the modules it uses
   ([#1059](https://github.com/viell-dev/slop-markdown-tools/pull/1059)).
+- Parsing, linting and formatting are faster: the parser and the heading anchor
+  and emphasis checks skip work that the document's characters rule out
+  ([#1060](https://github.com/viell-dev/slop-markdown-tools/pull/1060)).
 
 ### Fixed
 
