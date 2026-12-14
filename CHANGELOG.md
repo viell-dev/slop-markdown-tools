@@ -26,6 +26,9 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 - Tidy the rule modules: one shared position check, typed list indentation
   changes, and the heading and code span rules in their own modules
   ([#1053](https://github.com/viell-dev/slop-markdown-tools/pull/1053)).
+- Share the repeated source idioms of the syntax and core layers, such as line
+  ending lengths, range merging and an edit's changed span, as named helpers
+  ([#1055](https://github.com/viell-dev/slop-markdown-tools/pull/1055)).
 
 ## 0.9.1 - 2026-12-13
 

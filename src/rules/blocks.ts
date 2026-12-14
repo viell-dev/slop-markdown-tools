@@ -21,6 +21,7 @@ import {
   lineEnd,
   lineEnding,
   lineStart,
+  mergeRanges,
 } from "../syntax/source.js";
 import { located, optionsSchema as schema } from "./shared.js";
 import { obsidianTabBreak } from "./protections.js";
@@ -43,15 +44,9 @@ function physicalLines(source: string): Line[] {
 }
 /** Blocks whose lines hold other blocks, and blank lines between them. */
 const containers = new Set(["root", "blockquote", "list", "listItem", "footnoteDefinition"]);
-/** Sort ranges and merge those that overlap or touch. */
+/** Sort the nonempty ranges and merge those that overlap or touch. */
 function merged(ranges: [number, number][]): [number, number][] {
-  const result: [number, number][] = [];
-  for (const [start, end] of ranges.filter(([a, b]) => a < b).sort((x, y) => x[0] - y[0])) {
-    const last = result.at(-1);
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
-    else result.push([start, end]);
-  }
-  return result;
+  return mergeRanges(ranges.filter(([start, end]) => start < end));
 }
 
 /**

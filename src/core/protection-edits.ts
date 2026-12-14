@@ -1,6 +1,7 @@
 import type { Document, Edit } from "./types.js";
 import { otherReading, range, unclosedFrontMatter } from "../syntax/parse.js";
 import { rendererProtections } from "../syntax/renderer-protections.js";
+import { beforeBreak, changedSpan, trimBlankEnd } from "../syntax/source.js";
 import { githubHeadingLimit } from "../workspace/github-heading-source.js";
 
 /**
@@ -44,7 +45,7 @@ export function protectedEdit(document: Document): (edit: Edit) => boolean {
   // protections on that reading too, so blocks below it see the paragraph
   // above them (issue #407). Range discovery does not request other readings.
   const plain =
-    document.dialect === "obsidian" && document.tree.children[0]?.type === ("toml" as string)
+    document.dialect === "obsidian" && document.tree.children[0]?.type === "toml"
       ? otherReading(document.tree)
       : undefined;
   if (plain) readings.push(rendererProtections({ ...document, tree: plain }));
@@ -75,8 +76,7 @@ export function protectedEdit(document: Document): (edit: Edit) => boolean {
   const boundaryMargins: [number, number][] = [];
   const quoteMarkers: [number, number][] = [];
   for (const start of [...boundaryStarts].sort((a, b) => a - b)) {
-    let left = start;
-    while (left > 0 && (source[left - 1] === " " || source[left - 1] === "\t")) left--;
+    const left = trimBlankEnd(source, start);
     boundaryMargins.push([left, start]);
     if (source[left - 1] === ">") {
       let first = left - 1;
@@ -84,10 +84,7 @@ export function protectedEdit(document: Document): (edit: Edit) => boolean {
       if (first === 0 || source[first - 1] === "\r" || source[first - 1] === "\n") {
         // Keep physical quote-only markers, with their preceding line break,
         // while leaving trailing horizontal cleanup eligible (#590).
-        let before = first;
-        if (source[before - 1] === "\n") before--;
-        if (source[before - 1] === "\r") before--;
-        quoteMarkers.push([before, left]);
+        quoteMarkers.push([beforeBreak(source, first), left]);
       }
     }
   }
@@ -176,20 +173,13 @@ export function protectedEdit(document: Document): (edit: Edit) => boolean {
     )
       return true;
     if (!within(edit.start, edit.end) && !boundaryAt(edit.end)) return false;
-    const before = source.slice(edit.start, edit.end);
-    const { text } = edit;
-    if (before === text) return false;
-    const shorter = Math.min(before.length, text.length);
-    let prefix = 0;
-    while (prefix < shorter && before[prefix] === text[prefix]) prefix++;
-    let suffix = 0;
-    while (suffix < shorter - prefix && before.at(-1 - suffix) === text.at(-1 - suffix)) suffix++;
-    const from = edit.start + prefix;
-    const to = edit.end - suffix;
+    const changed = changedSpan(source, edit);
+    if (!changed) return false;
+    const { start: from, end: to, prefix, suffix } = changed;
     if (
       boundaryAt(to) &&
-      trailingBreaks(before, prefix, before.length - suffix) !==
-        trailingBreaks(text, prefix, text.length - suffix)
+      trailingBreaks(source, from, to) !==
+        trailingBreaks(edit.text, prefix, edit.text.length - suffix)
     )
       return true;
     return within(from, to) || (from === to && boundaryAt(from));

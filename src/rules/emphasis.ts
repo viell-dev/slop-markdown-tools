@@ -5,7 +5,7 @@ import { parse, range } from "../syntax/parse.js";
 import { changesForgeHeading } from "../workspace/heading-attributes.js";
 import { rendererProtections } from "../syntax/renderer-protections.js";
 import { vitepressTokens } from "../syntax/vitepress/projection.js";
-import { escaped, lineStarts } from "../syntax/source.js";
+import { escaped, lineStarts, mergeRanges } from "../syntax/source.js";
 import { inlineBlocks, located, type Range } from "./shared.js";
 import { calloutTitles, goldmarkForges, inForgeMath, giteaPyLine } from "./protections.js";
 import { optionsSchema } from "./shared.js";
@@ -283,12 +283,7 @@ function htmlPairProtection(document: Document): (start: number, end: number) =>
   if (document.dialect === "obsidian") {
     regions.push(...Array.from(rendererProtections(document).htmlText, range));
   }
-  const ranges: Range[] = [];
-  for (const [start, end] of regions.sort((a, b) => a[0] - b[0])) {
-    const last = ranges.at(-1);
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
-    else ranges.push([start, end]);
-  }
+  const ranges = mergeRanges(regions);
   // The first range that ends after `at`.
   const after = (at: number) => {
     let low = 0;

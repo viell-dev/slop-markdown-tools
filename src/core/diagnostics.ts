@@ -1,3 +1,4 @@
+import { lineIndex } from "../syntax/source.js";
 import type { Diagnostic, Finding } from "./types.js";
 
 /** Locate one finding with the source's physical line index. */
@@ -7,14 +8,8 @@ export function diagnostic(
   severity: "warn" | "error",
   finding: Finding,
 ): Diagnostic {
-  let low = 0;
-  let high = starts.length - 1;
-  while (low < high) {
-    const middle = (low + high + 1) >> 1;
-    if (starts[middle]! <= finding.start) low = middle;
-    else high = middle - 1;
-  }
-  return { ...finding, rule, severity, line: low + 1, column: finding.start - starts[low]! + 1 };
+  const line = lineIndex(starts, finding.start);
+  return { ...finding, rule, severity, line: line + 1, column: finding.start - starts[line]! + 1 };
 }
 
 /** Order tied rule IDs by UTF-16 code units, independent of locale. */

@@ -1,7 +1,7 @@
 import type { Nodes } from "mdast";
 import type { Document, Finding, Rule } from "../core/types.js";
 import { range } from "../syntax/parse.js";
-import { lineBounds } from "../syntax/source.js";
+import { lineBounds, mergeRanges } from "../syntax/source.js";
 import { walk } from "../syntax/walk.js";
 import { vitepressWhitespaceLiterals } from "../syntax/vitepress/projection.js";
 import { holds, inlineBlocks, optionsSchema, type Range } from "./shared.js";
@@ -36,12 +36,7 @@ function containerPrefix(text: string): boolean {
 
 /** Merge once, then query in logarithmic time even for overlapping literals. */
 function membership(ranges: Range[]): (offset: number) => boolean {
-  const merged: Range[] = [];
-  for (const [start, end] of ranges.sort((a, b) => a[0] - b[0])) {
-    const previous = merged.at(-1);
-    if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end);
-    else merged.push([start, end]);
-  }
+  const merged = mergeRanges(ranges);
   return (offset) => {
     let low = 0;
     let high = merged.length;

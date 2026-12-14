@@ -1,5 +1,4 @@
-import { protectionSource } from "./protection-source.js";
-import type { ProtectionSource } from "./protection-source.js";
+import { breakLength, lineEnd } from "./source.js";
 
 /** Mirror isYAMLSeparator, including its extra byte step after a Unicode space. */
 function yamlSeparator(line: string): boolean {
@@ -26,17 +25,13 @@ function yamlSeparator(line: string): boolean {
 }
 
 /** End of the first native metadata envelope, without interpreting its YAML. */
-export function forgeFrontMatterEnd(
-  source: string,
-  positions: ProtectionSource = protectionSource(source),
-): number | undefined {
-  const { lineAround } = positions;
+export function forgeFrontMatterEnd(source: string): number | undefined {
   // Both pinned file renderers accept CRLF. Keep physical source offsets.
-  const firstEnd = lineAround(0)[1];
+  const firstEnd = lineEnd(source, 0);
   if (!yamlSeparator(source.slice(0, firstEnd))) return undefined;
   for (let end = firstEnd; end < source.length;) {
-    const start = end + (source.startsWith("\r\n", end) ? 2 : 1);
-    end = lineAround(start)[1];
+    const start = end + breakLength(source, end);
+    end = lineEnd(source, start);
     if (yamlSeparator(source.slice(start, end))) return end;
   }
   return undefined;

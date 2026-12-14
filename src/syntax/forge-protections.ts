@@ -1,10 +1,10 @@
 import type { Nodes, Parents } from "mdast";
 import type { Document } from "../core/types.js";
 import type { ProtectionSource } from "./protection-source.js";
-import { leaves } from "./protection-source.js";
+import { leaves, withOffsets } from "./protection-source.js";
 import { interruptingHtml } from "./obsidian-html-protections.js";
 import { forgeFrontMatterEnd } from "./forge-front-matter.js";
-import { escaped } from "./source.js";
+import { beforeBreak, breakLength, columnWidth, escaped } from "./source.js";
 
 interface Container {
   quotes: number;
@@ -22,16 +22,10 @@ function withoutQuotes(line: string, quotes: number): string {
   return line.slice(at);
 }
 
-function columns(text: string): number {
-  let column = 0;
-  for (const character of text) column += character === "\t" ? 4 - (column % 4) : 1;
-  return column;
-}
-
 function content(line: string, container: Container): { text: string; indent: number } {
   const value = withoutQuotes(line, container.quotes);
   const margin = /^[ \t]*/.exec(value)![0];
-  return { text: value.slice(margin.length), indent: columns(margin) - container.indent };
+  return { text: value.slice(margin.length), indent: columnWidth(margin) - container.indent };
 }
 
 /** Goldmark collects paragraph lines before transforming them into a table (#661). */
@@ -75,20 +69,13 @@ export function collectForgeProtections(
   if (document.dialect !== "forgejo" && document.dialect !== "gitea") return;
   const { source } = document;
   const { lineAround, lineStart, laterLines } = positions;
-  const region = (node: Nodes, start: number, end: number): Nodes => ({
-    ...node,
-    position: {
-      start: { ...node.position!.start, offset: start },
-      end: { ...node.position!.end, offset: end },
-    },
-  });
-  const metadataEnd = forgeFrontMatterEnd(source, positions);
+  const metadataEnd = forgeFrontMatterEnd(source);
   const first = document.tree.children[0];
   if (
     metadataEnd !== undefined &&
     (first?.type !== "yaml" || first.position!.end.offset! < metadataEnd)
   )
-    boundaryText.add(region(document.tree, 0, metadataEnd));
+    boundaryText.add(withOffsets(document.tree, 0, metadataEnd));
   let tableUntil = 0;
   const visit = (parent: Parents, container: Container) => {
     for (let index = 0; index < parent.children.length; index++) {
@@ -103,7 +90,7 @@ export function collectForgeProtections(
         // item or quote, which GFM ends the container at (#770).
         let until = end;
         for (let after = end; after < source.length;) {
-          const from = after + (source.startsWith("\r\n", after) ? 2 : 1);
+          const from = after + breakLength(source, after);
           if (from >= source.length) break;
           const to = lineAround(from)[1];
           const row = content(source.slice(from, to), container);
@@ -112,7 +99,7 @@ export function collectForgeProtections(
           after = to;
         }
         if (until > end) {
-          tableText.add(region(node, lineStart(start), until));
+          tableText.add(withOffsets(node, lineStart(start), until));
           tableUntil = until;
         }
       }
@@ -129,10 +116,7 @@ export function collectForgeProtections(
           if (cells(header).length !== delimiters.length) continue;
           // Protect the boundary too: joining the introduction to the header
           // destroys the native table (#663). Earlier prose remains editable.
-          let before = headerFrom;
-          if (source[before - 1] === "\n") before--;
-          if (source[before - 1] === "\r") before--;
-          boundaryText.add(region(node, before, end));
+          boundaryText.add(withOffsets(node, beforeBreak(source, headerFrom), end));
           break;
         }
         const links = (inline: Nodes) => {
@@ -152,7 +136,7 @@ export function collectForgeProtections(
             ) {
               let before = b;
               while (before > a && source[before - 1] === "\\") before--;
-              boundaryText.add(region(inline, before, b + (source.startsWith("\r\n", b) ? 2 : 1)));
+              boundaryText.add(withOffsets(inline, before, b + breakLength(source, b)));
             }
           }
           if ("children" in inline) for (const child of inline.children) links(child);
@@ -167,7 +151,7 @@ export function collectForgeProtections(
           if (first !== undefined)
             nested = {
               quotes: container.quotes,
-              indent: columns(
+              indent: columnWidth(
                 withoutQuotes(source.slice(lineStart(first), first), container.quotes),
               ),
             };
