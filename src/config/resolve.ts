@@ -125,11 +125,12 @@ export const presets: Readonly<Record<string, Readonly<Config>>> = {
   },
 };
 deepFreeze(presets);
+export function aliasesOf(dialect: Dialect): string[] {
+  return Object.entries(dialectAliases).flatMap(([alias, of]) => (of === dialect ? [alias] : []));
+}
+
 // Each dialect is followed by its aliases, as the command line lists them.
-const dialectNames = dialects.flatMap((dialect) => [
-  dialect,
-  ...Object.entries(dialectAliases).flatMap(([alias, of]) => (of === dialect ? [alias] : [])),
-]);
+const dialectNames = dialects.flatMap((dialect) => [dialect, ...aliasesOf(dialect)]);
 const strings = { type: "array", items: { type: "string" } };
 /**
  * The configuration's JSON Schema, which `validateConfig` enforces. The
@@ -373,12 +374,9 @@ export function setting(value: RuleSetting): {
   severity: "off" | "warn" | "error";
   options: Readonly<Record<string, unknown>>;
 } {
-  return Array.isArray(value)
-    ? {
-        severity: (value as Exclude<RuleSetting, string>)[0],
-        options: (value as Exclude<RuleSetting, string>)[1] ?? noOptions,
-      }
-    : { severity: value as Exclude<RuleSetting, readonly unknown[]>, options: noOptions };
+  return typeof value === "string"
+    ? { severity: value, options: noOptions }
+    : { severity: value[0], options: value[1] ?? noOptions };
 }
 /**
  * Set each of `rules` in `target`. A rule named `__proto__` becomes a setting
@@ -399,19 +397,18 @@ const configOnly = new Set(
   Object.keys(configSchema.properties as object).filter((key) => key !== "plugins"),
 );
 /**
- * The matchers of override patterns, by pattern. A configuration is resolved
- * for every document, and compiling its patterns each time cost several times
- * as much as matching them.
+ * Matchers shared by overrides and code formatter exclusions. Compiling a
+ * pattern for each document costs several times as much as matching it.
  */
-const overridePatterns = new Map<string, (file: string) => boolean>();
-function overridePattern(pattern: string): (file: string) => boolean {
-  let matches = overridePatterns.get(pattern);
+const compiledPatterns = new Map<string, (file: string) => boolean>();
+export function compiledPattern(pattern: string): (file: string) => boolean {
+  let matches = compiledPatterns.get(pattern);
   if (!matches) {
     // A process that loads many configurations keeps only recent patterns.
-    if (overridePatterns.size >= 1000) overridePatterns.clear();
+    if (compiledPatterns.size >= 1000) compiledPatterns.clear();
     const matcher = new Minimatch(pattern, { dot: true });
     matches = (file) => matcher.match(file);
-    overridePatterns.set(pattern, matches);
+    compiledPatterns.set(pattern, matches);
   }
   return matches;
 }
@@ -443,7 +440,7 @@ export function resolveConfig(options: ResolveConfigOptions = {}): ResolvedConfi
   // minimatch reads a backslash in the path as a separator only on Windows, as
   // ignore patterns and file selection do; elsewhere it is part of a name (#1000).
   for (const override of overrides) {
-    if (override.files.some((pattern) => overridePattern(pattern)(path))) {
+    if (override.files.some((pattern) => compiledPattern(pattern)(path))) {
       if (override.dialect) result.dialect = canonicalDialect(override.dialect);
       if (override.vitepress) result.vitepress = { ...result.vitepress, ...override.vitepress };
       addRules(result.rules, override.rules);
@@ -540,6 +537,7 @@ function resolveBase(
     for (const override of part.overrides ?? []) overrides.push(override);
   }
   if (config.extends === undefined) merge(presets.recommended!, []);
+  // Reading plugin presets can run getters after the caller validates config.
   merge(config, []);
   return { result, overrides };
 }

@@ -7,6 +7,9 @@ import gitignore from "ignore";
 import { parse as json, type ParseError } from "jsonc-parser";
 import { parse as yaml } from "yaml";
 import { exists } from "../workspace/access.js";
+import { setting } from "./resolve.js";
+import { errorMessage } from "../workspace/errors.js";
+import { escapesRoot, pathWithin, posixPath } from "../workspace/paths.js";
 import { convertConfig, type ConversionReport } from "./convert.js";
 import type { Config, Override } from "../core/types.js";
 
@@ -16,9 +19,6 @@ const object = (value: unknown, where: string): Values => {
     throw new Error(`Expected a configuration object in ${where}`);
   return value as Values;
 };
-/** The text of an error, for a message that adds where it happened. */
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 /**
  * Whether a `.prettierignore` provably leaves Markdown to another tool; when
  * that cannot be established, the answer is no and the Prettier configuration
@@ -272,6 +272,118 @@ function editorOptions(raw: Values): Values {
   };
 }
 
+function patternOmission(file: string, pattern: string, reason: string): string {
+  return `${file}: pattern ${pattern} not carried over: ${reason}`;
+}
+
+function rebasePattern(
+  pattern: string,
+  file: string,
+  destination: string,
+  omitted: string[],
+  dialect: PatternDialect = "cli2",
+  expandPrettier = true,
+): string[] {
+  const translated = translatePattern(pattern, dialect);
+  if (translated === undefined) {
+    omitted.push(
+      patternOmission(
+        pathWithin(destination, file) || file,
+        pattern,
+        `outside the supported ${dialect} subset.`,
+      ),
+    );
+    return [];
+  }
+  if (dialect === "prettier" && expandPrettier) {
+    const basename = !translated.includes("/");
+    const variants = [basename ? `**/${translated}` : translated];
+    if (translated.endsWith("/**")) variants.push(translated.slice(0, -3));
+    // Micromatch also accepts the exact original pattern text, not the
+    // spelling of a generated zero-component branch.
+    if (/(?<!\\)\{/.test(translated)) variants.push(literalPattern(translated));
+    return [
+      ...new Set(
+        variants.flatMap((variant) =>
+          rebasePattern(variant, file, destination, omitted, dialect, false),
+        ),
+      ),
+    ];
+  }
+  pattern = translated;
+  if (dialect === "editorconfig" && !pattern.includes("/")) pattern = `**/${pattern}`;
+  const source = path.dirname(file);
+  const prefix = posixPath(path.relative(destination, source));
+  const local = pattern.replace(/^\//, "");
+  if (!escapesRoot(prefix)) return [prefix ? `${prefix}/${local}` : local];
+  const subtree = posixPath(path.relative(source, destination));
+  if (escapesRoot(subtree)) {
+    omitted.push(
+      patternOmission(
+        pathWithin(destination, file) || file,
+        pattern,
+        "unrelated source directory.",
+      ),
+    );
+    return [];
+  }
+  // Consume the destination's literal path in the glob's finite-state matcher.
+  // A globstar can consume a component or leave it for the following component.
+  const results: string[] = [];
+  const matcher = new Minimatch(local, { dot: true });
+  if (matcher.negate || matcher.comment) {
+    omitted.push(
+      patternOmission(
+        pathWithin(destination, file) || file,
+        pattern,
+        "cannot express its subtree intersection.",
+      ),
+    );
+    return [];
+  }
+  for (const parts of patternRows(matcher)) {
+    let states = new Set([0]);
+    const closure = () => {
+      for (const index of states) if (parts[index] === GLOBSTAR) states.add(index + 1);
+    };
+    closure();
+    for (const segment of subtree.split("/")) {
+      const next = new Set<number>();
+      for (const index of states) {
+        const part = parts[index];
+        if (part === GLOBSTAR) next.add(index);
+        else if (typeof part === "string" ? part === segment : part?.test(segment))
+          next.add(index + 1);
+      }
+      states = next;
+      closure();
+    }
+    for (const index of states) {
+      const rest = parts
+        .slice(index)
+        .map((part) =>
+          part === GLOBSTAR ? "**" : typeof part === "string" ? literalPattern(part) : part.pattern,
+        )
+        .join("/");
+      if (rest) results.push(rest);
+    }
+  }
+  return [...new Set(results)];
+}
+
+type EditorLine = { pattern: string } | { key: string; value: string };
+
+function editorLine(line: string): EditorLine | undefined {
+  const section = /^\s*\[(.*)\]\s*$/.exec(line);
+  if (section) return { pattern: section[1]! };
+  const entry = /^\s*([^#;=\s]+)\s*=\s*([^#;]+?)\s*$/.exec(line);
+  if (!entry) return undefined;
+  const key = entry[1]!.toLowerCase();
+  if (["indent_size", "tab_width", "indent_style", "max_line_length", "end_of_line"].includes(key))
+    return { key, value: entry[2]!.toLowerCase() };
+  return undefined;
+}
+
 /**
  * Read competitors only in directories the mdrefine search already visited, nearest first.
  * For the in-memory `fallback`, negated entries in `.prettierignore` or an active
@@ -291,91 +403,7 @@ export async function loadCompetitorConfig(
   /** The file that each object or array value of a configuration was read from. */
   const origins = new WeakMap<object, string>();
   /** A file from the destination, the workspace root, with forward slashes, when it lies inside. */
-  const shown = (file: string) => {
-    const relative = path.relative(destination, file);
-    return relative && !relative.startsWith("..") && !path.isAbsolute(relative)
-      ? relative.split(path.sep).join("/")
-      : file;
-  };
-  const rebase = (
-    pattern: string,
-    file: string,
-    dialect: PatternDialect = "cli2",
-    expandPrettier = true,
-  ): string[] => {
-    const translated = translatePattern(pattern, dialect);
-    if (translated === undefined) {
-      omitted.push(
-        `${shown(file)}: pattern ${pattern} not carried over: outside the supported ${dialect} subset.`,
-      );
-      return [];
-    }
-    if (dialect === "prettier" && expandPrettier) {
-      const basename = !translated.includes("/");
-      const variants = [basename ? `**/${translated}` : translated];
-      if (translated.endsWith("/**")) variants.push(translated.slice(0, -3));
-      // Micromatch also accepts the exact original pattern text, not the
-      // spelling of a generated zero-component branch.
-      if (/(?<!\\)\{/.test(translated)) variants.push(literalPattern(translated));
-      return [...new Set(variants.flatMap((variant) => rebase(variant, file, dialect, false)))];
-    }
-    pattern = translated;
-    if (dialect === "editorconfig" && !pattern.includes("/")) pattern = `**/${pattern}`;
-    const source = path.dirname(file);
-    const prefix = path.relative(destination, source).split(path.sep).join("/");
-    const local = pattern.replace(/^\//, "");
-    if (prefix !== ".." && !prefix.startsWith("../"))
-      return [prefix ? `${prefix}/${local}` : local];
-    const subtree = path.relative(source, destination).split(path.sep).join("/");
-    if (subtree === ".." || subtree.startsWith("../")) {
-      omitted.push(
-        `${shown(file)}: pattern ${pattern} not carried over: unrelated source directory.`,
-      );
-      return [];
-    }
-    // Consume the destination's literal path in the glob's finite-state matcher.
-    // A globstar can consume a component or leave it for the following component.
-    const results: string[] = [];
-    const matcher = new Minimatch(local, { dot: true });
-    if (matcher.negate || matcher.comment) {
-      omitted.push(
-        `${shown(file)}: pattern ${pattern} not carried over: cannot express its subtree intersection.`,
-      );
-      return [];
-    }
-    for (const parts of patternRows(matcher)) {
-      let states = new Set([0]);
-      const closure = () => {
-        for (const index of states) if (parts[index] === GLOBSTAR) states.add(index + 1);
-      };
-      closure();
-      for (const segment of subtree.split("/")) {
-        const next = new Set<number>();
-        for (const index of states) {
-          const part = parts[index];
-          if (part === GLOBSTAR) next.add(index);
-          else if (typeof part === "string" ? part === segment : part?.test(segment))
-            next.add(index + 1);
-        }
-        states = next;
-        closure();
-      }
-      for (const index of states) {
-        const rest = parts
-          .slice(index)
-          .map((part) =>
-            part === GLOBSTAR
-              ? "**"
-              : typeof part === "string"
-                ? literalPattern(part)
-                : part.pattern,
-          )
-          .join("/");
-        if (rest) results.push(rest);
-      }
-    }
-    return [...new Set(results)];
-  };
+  const shown = (file: string) => pathWithin(destination, file) || file;
   const unread = new Set<string>();
   const bypass = "; use --no-competitor-config to bypass conversion.";
   /** The module that a configuration names by package, as Node.js would require it from `file`. */
@@ -409,7 +437,7 @@ export async function loadCompetitorConfig(
       try {
         value = ((await import(pathToFileURL(file).href)) as { default: unknown }).default;
       } catch (error) {
-        throw new Error(`Cannot load ${shown(file)}: ${reason(error)}`, { cause: error });
+        throw new Error(`Cannot load ${shown(file)}: ${errorMessage(error)}`, { cause: error });
       }
     } else if (/\.(toml|json5)$/.test(file)) {
       unread.add(file);
@@ -431,7 +459,7 @@ export async function loadCompetitorConfig(
           value = text.trim() ? (yaml(text) as unknown) : {};
         } catch (error) {
           throw new Error(
-            `Invalid YAML in ${shown(file)}: ${reason(error).split("\n")[0]!.replace(/:$/, "")}${bypass}`,
+            `Invalid YAML in ${shown(file)}: ${errorMessage(error).split("\n")[0]!.replace(/:$/, "")}${bypass}`,
             { cause: error },
           );
         }
@@ -562,8 +590,8 @@ export async function loadCompetitorConfig(
           if (name === "ignores" || pattern.startsWith("!")) {
             const local = name === "ignores" ? pattern : pattern.slice(1);
             ignore.push(
-              ...rebase(local, cli2File),
-              ...rebase(`${local.replace(/\/$/, "")}/**`, cli2File),
+              ...rebasePattern(local, cli2File, destination, omitted),
+              ...rebasePattern(`${local.replace(/\/$/, "")}/**`, cli2File, destination, omitted),
             );
           }
         }
@@ -573,7 +601,7 @@ export async function loadCompetitorConfig(
         (p): p is string => typeof p === "string" && !p.startsWith("!"),
       );
       if (positive.length) {
-        const rebased = positive.flatMap((p) => rebase(p, cli2File));
+        const rebased = positive.flatMap((p) => rebasePattern(p, cli2File, destination, omitted));
         // A brace union introduces another parsing context. Do not reinterpret
         // literal commas or nest an existing alternative inside that union.
         const unsafeUnion =
@@ -582,7 +610,7 @@ export async function loadCompetitorConfig(
             : [];
         for (const pattern of unsafeUnion)
           omitted.push(
-            `${shown(cli2File)}: pattern ${pattern} not carried over: unrepresentable combined selection.`,
+            patternOmission(shown(cli2File), pattern, "unrepresentable combined selection."),
           );
         if (!unsafeUnion.length && positive.every((p) => translatePattern(p, "cli2") !== undefined))
           ignore.push(
@@ -619,10 +647,7 @@ export async function loadCompetitorConfig(
     });
     const optionDeltas: Record<string, Values> = {};
     const ruleUpdates: Record<string, { severity?: "off" | "warn"; options?: Values }> = {};
-    const options = (id: string) => {
-      const setting = converted.config.rules?.[id];
-      return Array.isArray(setting) ? (setting[1] as Values) : {};
-    };
+    const options = (id: string) => setting(converted.config.rules?.[id] ?? "off").options;
     if ("tabWidth" in values)
       optionDeltas["style/list-indent"] = {
         nestedIndent: options("style/list-indent").nestedIndent,
@@ -690,21 +715,12 @@ export async function loadCompetitorConfig(
       values = {};
     };
     for (const line of text.split(/\r?\n/)) {
-      const section = /^\s*\[(.*)\]\s*$/.exec(line);
-      if (section) {
-        flush();
-        const pattern = section[1]!;
-        patterns = rebase(pattern, file, "editorconfig");
-        continue;
-      }
-      const entry = /^\s*([^#;=\s]+)\s*=\s*([^#;]+?)\s*$/.exec(line);
+      const entry = editorLine(line);
       if (!entry) continue;
-      const key = entry[1]!.toLowerCase();
-      const value = entry[2]!.toLowerCase();
-      if (
-        ["indent_size", "tab_width", "indent_style", "max_line_length", "end_of_line"].includes(key)
-      )
-        values[key] = value;
+      if ("pattern" in entry) {
+        flush();
+        patterns = rebasePattern(entry.pattern, file, destination, omitted, "editorconfig");
+      } else values[entry.key] = entry.value;
     }
     flush();
   }
@@ -739,7 +755,9 @@ export async function loadCompetitorConfig(
       const files = typeof item.files === "string" ? [item.files] : item.files;
       if (!Array.isArray(files) || !files.every((file): file is string => typeof file === "string"))
         throw new Error(`Invalid files in ${where}`);
-      const rebased = files.flatMap((file) => rebase(file, prettierSource!, "prettier"));
+      const rebased = files.flatMap((file) =>
+        rebasePattern(file, prettierSource!, destination, omitted, "prettier"),
+      );
       if (!rebased.some(markdownPattern)) continue;
       if (item.excludeFiles) omitted.push("Prettier overrides.excludeFiles: not carried over.");
       addOverride(rebased, object(item.options, `the options of ${where}`));
@@ -774,7 +792,7 @@ export async function loadCompetitorConfig(
           }
           if (translatePattern(line, "gitignore") === undefined) {
             omitted.push(
-              `${shown(file)}: pattern ${line} not carried over: outside the supported gitignore subset.`,
+              patternOmission(shown(file), line, "outside the supported gitignore subset."),
             );
             return [];
           }
@@ -782,8 +800,10 @@ export async function loadCompetitorConfig(
           const pattern = line.replace(/^\//, "").replace(/\/$/, "");
           const prefix = !rooted && !pattern.includes("/") ? "**/" : "";
           return [
-            ...(!line.endsWith("/") ? rebase(`${prefix}${pattern}`, file, "gitignore") : []),
-            ...rebase(`${prefix}${pattern}/**`, file, "gitignore"),
+            ...(!line.endsWith("/")
+              ? rebasePattern(`${prefix}${pattern}`, file, destination, omitted, "gitignore")
+              : []),
+            ...rebasePattern(`${prefix}${pattern}/**`, file, destination, omitted, "gitignore"),
           ];
         }),
     );
