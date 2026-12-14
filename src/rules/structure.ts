@@ -72,13 +72,13 @@ function frontMatterTitle(tree: Root, setting: TitleSetting = true): boolean {
   if (setting === false || setting === "") return false;
   const pattern = typeof setting === "string" ? new RegExp(setting, "m") : undefined;
   return tree.children.some((node) => {
-    // The tree's types know YAML front matter only; the parser also reads TOML.
-    const { type, value } = node as { type: string; value?: string };
-    if (pattern) return (type === "yaml" || type === "toml") && pattern.test(value ?? "");
-    if (type === "yaml") return /^["']?title["']?[ \t]*:/m.test(value ?? "");
-    if (type !== "toml") return false;
+    if (node.type !== "yaml" && node.type !== "toml") return false;
+    // A plugin's front matter node can lack the value that its type promises.
+    const value = node.value ?? "";
+    if (pattern) return pattern.test(value);
+    if (node.type === "yaml") return /^["']?title["']?[ \t]*:/m.test(value);
     // TOML keys after a table header belong to that table.
-    const top = (value ?? "").split(/^[ \t]*\[/m, 1)[0]!;
+    const top = value.split(/^[ \t]*\[/m, 1)[0]!;
     return /^[ \t]*["']?title["']?[ \t]*=/m.test(top);
   });
 }

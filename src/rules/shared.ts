@@ -10,7 +10,13 @@ type Range = [number, number];
 /** The blocks whose inline content the parser reads, and pairs delimiters in, as a whole. */
 const inlineBlocks = new Set(["paragraph", "heading", "tableCell"]);
 
-function located(node: Nodes): boolean {
+/** A node whose position gives both of its source offsets. */
+type Located<T extends Nodes> = T & {
+  position: NonNullable<T["position"]> & { start: { offset: number }; end: { offset: number } };
+};
+
+/** Whether the parser gave a node, perhaps one of a plugin's syntax, a source position. */
+function located<T extends Nodes>(node: T): node is Located<T> {
   return node.position?.start.offset !== undefined && node.position.end.offset !== undefined;
 }
 

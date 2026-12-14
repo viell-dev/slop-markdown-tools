@@ -1,6 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { loadConfig } from "../../src/node.js";
 import { fixture, run } from "../support/cli.js";
 import { parseExplanation, parseReport } from "../support/json.js";
 describe("paths and configuration files that cannot be used", () => {
@@ -174,6 +175,24 @@ describe("paths and configuration files that cannot be used", () => {
     const allowed = run(root, ["format", "--write", "--config", "allowed.json"]);
     expect(allowed.status, allowed.stderr).toBe(0);
     expect(await readFile(path.join(root, "note.md"), "utf8")).toBe("Text\n\n# H\n");
+  });
+  it("searches for the configuration file when --config names none", async () => {
+    // An empty name, as from an unset shell variable, applies the file that
+    // the search finds, as without --config.
+    const root = await fixture({
+      "mdrefine.config.json": JSON.stringify({ rules: { "style/emphasis": "off" } }),
+      "note.md": "*keep*\n",
+    });
+    for (const args of [
+      ["format", "--check"],
+      ["config", "explain", "note.md"],
+    ]) {
+      const found = run(root, args);
+      expect(found.status, found.stderr).toBe(0);
+      const empty = run(root, [...args.slice(0, -1), "--config", "", ...args.slice(-1)]);
+      expect({ ...empty, pid: 0 }, args.join(" ")).toEqual({ ...found, pid: 0 });
+    }
+    expect(await loadConfig(root, "")).toEqual(await loadConfig(root));
   });
   it("finds JavaScript configuration files and loads them as Node.js reads them", async () => {
     const esm = 'export default { rules: { "style/emphasis": "off" } };\n';
