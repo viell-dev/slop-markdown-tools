@@ -212,20 +212,25 @@ export function hasPrettierPragma(body: string): boolean {
       return marker === "@format" || marker === "@prettier";
     });
 }
-export function competitorComments(document: Document, options: ProcessOptions) {
+/**
+ * Applies the other tools' comments and settings to one document's findings
+ * under compatibility, and passes findings through unchanged otherwise.
+ */
+interface CompetitorFilter {
+  /** `finding` of `rule` as reported, or undefined where it is left out. */
+  (rule: string, finding: Finding, variant?: RuleSetting): CompatibleFinding | undefined;
+  /** The other settings of each rule that the converted configurations use. */
+  variants: Record<string, RuleSetting[]>;
+  /** Records the edits that a rule's findings propose, before they are filtered. */
+  prepare(rule: string, findings: (Finding & { variant?: RuleSetting })[]): void;
+}
+export function competitorComments(document: Document, options: ProcessOptions): CompetitorFilter {
   const compat = options.compatibility;
-  const emptyVariants: Record<string, RuleSetting[]> = {};
   if (!compat)
-    return Object.assign(
-      (_rule: string, finding: Finding): CompatibleFinding | undefined => finding,
-      {
-        variants: emptyVariants,
-        prepare: (rule: string, findings: (Finding & { variant?: RuleSetting })[]) => {
-          void rule;
-          void findings;
-        },
-      },
-    );
+    return Object.assign((_rule: string, finding: Finding) => finding, {
+      variants: {},
+      prepare: () => {},
+    });
   const effectiveRules = resolveConfig({
     config: options.config ?? {},
     ...(options.path ? { path: options.path } : {}),
