@@ -49,6 +49,43 @@ export function withoutTransforms(extension: TreeExtension): TreeExtension {
 }
 const gfmTree = gfmFromMarkdown().map(withoutTransforms);
 
+/*
+ * The extensions below are created once and shared by every parse. Creating
+ * them for each parse was part of the parse wrapper's own cost: sharing them,
+ * with the input shortcuts in `parse` and `math`'s shared extensions, made
+ * formatting a 512 KB document about 5% faster and parsing or linting a
+ * 501-file workspace about 4% faster, with the same output. The installed
+ * source of each factory was read: their constructs and handlers keep state on
+ * the tokenizer, parser or compile context of one parse, or in maps keyed by
+ * its tokens, never in the extension object, and micromark and
+ * mdast-util-from-markdown merge extensions into objects of their own without
+ * changing them. Read them again when updating these packages, and create an
+ * extension per parse for one that keeps state. `frontmatter()` from
+ * micromark-extension-frontmatter does: its tokenizer keeps the fence it is
+ * reading in the extension's closure, so each parse creates its own.
+ */
+const frontMatterTree = frontmatterFromMarkdown(["yaml", "toml"]);
+const mathTree = mathFromMarkdown();
+const gfmSyntax = gfm({ singleTilde: true });
+/** Obsidian marks strikethrough with two tildes only; `~a~` is text there (issue #319). */
+const obsidianGfmSyntax = gfm({ singleTilde: false });
+/** VitePress's markdown-it syntax that is always on, and its optional plugins. */
+const vitepressSyntax = [
+  gfmTable(),
+  gfmStrikethrough({ singleTilde: false }),
+  gfmAutolinkLiteral(),
+];
+const vitepressTree = [
+  gfmTableFromMarkdown(),
+  gfmStrikethroughFromMarkdown(),
+  withoutTransforms(gfmAutolinkLiteralFromMarkdown()),
+];
+const taskListSyntax = gfmTaskListItem();
+const taskListTree = gfmTaskListItemFromMarkdown();
+const footnoteSyntax = gfmFootnote();
+const footnoteTree = gfmFootnoteFromMarkdown();
+const cjkFriendlySyntax = cjkFriendlyExtension();
+
 /** The offset of the `]` that closes the text of each link and image, by node. */
 const labelEnds = new WeakMap<Nodes, number>();
 /**
@@ -384,13 +421,34 @@ export function parse(
           vitepress,
         })
       : undefined;
+  const input = projection?.source ?? source;
+  const pluginSyntax = plugins.some((plugin) => plugin.syntax !== undefined);
+  // The built-in grammar reads front matter only at a first line of `---` or
+  // `+++`, and dollar math, code spans and definitions only where a `$`, a
+  // backtick or a `]:` is. Without them, the extensions and passes for those
+  // change nothing, and are left out: a measured part of the parse shortcuts
+  // described above the shared extensions. A plugin's constructs and tree
+  // handlers need not follow these triggers, so with plugin syntax all run.
+  const mayHaveFrontMatter = pluginSyntax || input.startsWith("---") || input.startsWith("+++");
+  const mayHaveMath = pluginSyntax || input.includes("$");
+  const mayHaveCodeSpans = pluginSyntax || input.includes("`");
+  const mayHaveDefinitions = pluginSyntax || input.includes("]:");
   const tree = (withFrontMatter: boolean, withMath = true): Root => {
-    const codeSpans = codeSpanRecording();
-    const extensions = [codeSpans.syntax];
+    const extensions: SyntaxExtension[] = [];
+    const mdastExtensions: TreeExtension[] = [labelEndTree];
+    if (withFrontMatter && read !== "vitepress" && mayHaveFrontMatter) {
+      extensions.push(frontmatter(["yaml", "toml"]));
+      mdastExtensions.unshift(frontMatterTree);
+    }
+    if (mayHaveCodeSpans) {
+      const codeSpans = codeSpanRecording();
+      extensions.push(codeSpans.syntax);
+      mdastExtensions.push(codeSpans.tree);
+    }
     // External syntax may observe/mutate event history or tokenizer state. Keep
     // its original container checks/preparation, attention/strike/CJK fallback
     // and nonempty label lookup/scan, even if it supplies a builtin marker.
-    if (plugins.some((plugin) => plugin.syntax !== undefined)) {
+    if (pluginSyntax) {
       extensions.push({
         disable: { null: ["mdrefineDeferredInline", "mdrefineOriginalContainers"] },
       });
@@ -430,42 +488,31 @@ export function parse(
         },
       });
     }
-    const mdastExtensions = [labelEndTree, codeSpans.tree];
-    if (withFrontMatter && read !== "vitepress") {
-      extensions.unshift(frontmatter(["yaml", "toml"]));
-      mdastExtensions.unshift(frontmatterFromMarkdown(["yaml", "toml"]));
-    }
     // GitHub, Forgejo, and Gitea share GFM tables, task lists, strikethrough,
     // footnotes, autolinks, and dollar math. Forgejo and Gitea syntax beyond
     // that is protected by rules rather than parsed.
     if (read === "vitepress") {
-      extensions.push(gfmTable(), gfmStrikethrough({ singleTilde: false }), gfmAutolinkLiteral());
-      mdastExtensions.push(
-        gfmTableFromMarkdown(),
-        gfmStrikethroughFromMarkdown(),
-        withoutTransforms(gfmAutolinkLiteralFromMarkdown()),
-      );
+      extensions.push(...vitepressSyntax);
+      mdastExtensions.push(...vitepressTree);
       if (vitepress.tasklist !== false) {
-        extensions.push(gfmTaskListItem());
-        mdastExtensions.push(gfmTaskListItemFromMarkdown());
+        extensions.push(taskListSyntax);
+        mdastExtensions.push(taskListTree);
       }
       if (vitepress.footnote !== false) {
-        extensions.push(gfmFootnote());
-        mdastExtensions.push(gfmFootnoteFromMarkdown());
+        extensions.push(footnoteSyntax);
+        mdastExtensions.push(footnoteTree);
       }
-      if (vitepress.cjkFriendlyEmphasis !== false) extensions.push(cjkFriendlyExtension());
-      if (vitepress.math) {
+      if (vitepress.cjkFriendlyEmphasis !== false) extensions.push(cjkFriendlySyntax);
+      if (vitepress.math && mayHaveMath) {
         extensions.push(math("obsidian"));
-        mdastExtensions.push(mathFromMarkdown());
+        mdastExtensions.push(mathTree);
       }
     } else if (read !== "commonmark") {
-      // Obsidian marks strikethrough with two tildes only; `~a~` is text there
-      // (issue #319).
-      extensions.push(gfm({ singleTilde: read !== "obsidian" }));
+      extensions.push(read === "obsidian" ? obsidianGfmSyntax : gfmSyntax);
       mdastExtensions.push(...gfmTree);
-      if (withMath) {
+      if (withMath && mayHaveMath) {
         extensions.push(math(mathConditions[read]));
-        mdastExtensions.push(mathFromMarkdown());
+        mdastExtensions.push(mathTree);
       }
     }
     if (read === "obsidian") {
@@ -478,11 +525,11 @@ export function parse(
         mdastExtensions.push(plugin.syntax.mdast);
       }
     }
-    let parsed = fromMarkdown(projection?.source ?? source, { extensions, mdastExtensions });
-    if (read === "github") {
-      const definitions = githubTableDefinitions(parsed);
+    let parsed = fromMarkdown(input, { extensions, mdastExtensions });
+    if (read === "github" && mayHaveDefinitions) {
+      const definitions = githubTableDefinitions(parsed, pluginSyntax);
       while (definitions.size) {
-        const corrected = fromMarkdown(projection?.source ?? source, {
+        const corrected = fromMarkdown(input, {
           extensions: [...extensions, githubDefinitionSyntax(definitions)],
           mdastExtensions,
         });
@@ -492,7 +539,8 @@ export function parse(
         break;
       }
     }
-    if (read === "github" && withMath) {
+    // A tree read without math has none to leave out, and is its own reading.
+    if (read === "github" && withMath && mayHaveMath) {
       let reading: Root | undefined;
       githubFileReadings.set(parsed, () => {
         if (!reading) reading = hasTargetMath(parsed) ? tree(withFrontMatter, false) : parsed;
