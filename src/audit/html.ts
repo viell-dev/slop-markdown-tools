@@ -1,4 +1,5 @@
 import type { Dialect } from "../core/types.js";
+import { isExternalDestination } from "../workspace/resolver.js";
 import { isVueHtmlTag, scan } from "../rules/html-elements.js";
 
 /** A conservative coverage check of raw HTML, independent of renderer-visible tag mapping. */
@@ -42,7 +43,7 @@ export function htmlNavigationLimit(html: string, dialect: Dialect): string | un
       for (const target of targets) {
         // Only HTML's ASCII whitespace is removed; broader Unicode trimming could hide a local path.
         const value = target?.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
-        if (value && !value.startsWith("#") && !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(value))
+        if (value && !value.startsWith("#") && !isExternalDestination(value))
           reason ??= `Local HTML navigation is not modeled: ${value}.`;
       }
     },

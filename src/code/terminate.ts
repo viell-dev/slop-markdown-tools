@@ -1,5 +1,6 @@
 import { execFile, type ChildProcess } from "node:child_process";
 import path from "node:path";
+import { errorCode, errorMessage } from "../workspace/errors.js";
 
 /** How long a stopped formatter has to be confirmed ended before it is reported anyway. */
 export const terminationWaitMs = 10000;
@@ -10,8 +11,7 @@ export const unconfirmed = (detail: string) => `and its processes may still be r
 // On Windows the processes a tool started are found from its process ID, which
 // no longer leads to them once the tool has exited.
 const exitedFirst = "and had already exited, so any processes it started may not have been stopped";
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const notFound = (error: unknown) => (error as NodeJS.ErrnoException).code === "ESRCH";
+const notFound = (error: unknown) => errorCode(error) === "ESRCH";
 const exited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null;
 
 /**
@@ -101,7 +101,7 @@ export function endWindowsTree(
       );
     } catch (error) {
       // An invalid executable makes the launch throw instead of calling back.
-      return resolve(unconfirmed(`taskkill failed (${message(error)})`));
+      return resolve(unconfirmed(`taskkill failed (${errorMessage(error)})`));
     }
     if (signal.aborted) abandon();
     else signal.addEventListener("abort", abandon, { once: true });
@@ -122,13 +122,14 @@ export function signalProcessGroup(child: ChildProcess): Promise<string | undefi
     process.kill(-pid, "SIGKILL");
   } catch (group) {
     // `ESRCH` means that no member is left; anything else leaves them running.
-    if (!notFound(group)) problem = `its process group could not be signalled: ${message(group)}`;
+    if (!notFound(group))
+      problem = `its process group could not be signalled: ${errorMessage(group)}`;
     // A tool that left its group is ended itself, unless it has exited.
-    if (child.exitCode === null && child.signalCode === null) {
+    if (!exited(child)) {
       try {
         process.kill(pid, "SIGKILL");
       } catch (error) {
-        if (!notFound(error)) problem ??= `it could not be signalled: ${message(error)}`;
+        if (!notFound(error)) problem ??= `it could not be signalled: ${errorMessage(error)}`;
       }
     }
   }

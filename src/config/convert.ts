@@ -1,4 +1,5 @@
 import { prepare } from "../core/rule-registry.js";
+import { setting } from "./resolve.js";
 import type { Config, RuleSetting } from "../core/types.js";
 
 type Values = Record<string, unknown>;
@@ -542,14 +543,14 @@ export function convertConfig(input: {
     if (!row.rule) return;
     (report.compatibility.origins[row.rule] ??= []).push(row.source);
     const previous = rules[row.rule];
-    const before: Values = Array.isArray(previous) ? (previous[1] as Values) : {};
+    const before = setting(previous ?? "off");
     for (const [key, value] of Object.entries(options)) {
-      if (key in before && JSON.stringify(before[key]) !== JSON.stringify(value))
+      if (key in before.options && JSON.stringify(before.options[key]) !== JSON.stringify(value))
         report.conflicts.push(
           `${row.rule}.${key}: ${row.source} wins over ${owners.get(row.rule) ?? "another setting"}${explicit ? " (explicit markdownlint choice)" : ""}.`,
         );
     }
-    const merged = { ...before, ...options };
+    const merged = { ...before.options, ...options };
     for (const key of Object.keys(merged)) {
       try {
         prepare({
@@ -563,19 +564,18 @@ export function convertConfig(input: {
       }
     }
     rules[row.rule] = [
-      row.source.startsWith("MD") || (Array.isArray(previous) && previous[0] === "error")
-        ? "error"
-        : "warn",
+      row.source.startsWith("MD") || before.severity === "error" ? "error" : "warn",
       merged,
     ];
     owners.set(row.rule, row.source);
   };
   if (input.prettier) {
+    const prettierMappings = competitorMappings.filter((row) => !row.source.startsWith("MD"));
     const p = input.prettier;
     report.omitted.push(
       "Prettier headings: underlined headings become `#` headings; mixed heading-style preservation has no counterpart.",
     );
-    for (const row of competitorMappings.filter((r) => !r.source.startsWith("MD"))) {
+    for (const row of prettierMappings) {
       if (row.defaults || (row.rule && !row.options && !["singleQuote"].includes(row.source)))
         set(row, row.defaults ?? {});
       if (row.source === "requirePragma" && p.requirePragma === true)
@@ -601,11 +601,7 @@ export function convertConfig(input: {
       report.omitted.push(
         "Prettier embeddedLanguageFormatting: configure code formatters explicitly; plugins are not executed by conversion.",
       );
-    const known = new Set([
-      "printWidth",
-      "overrides",
-      ...competitorMappings.filter((r) => !r.source.startsWith("MD")).map((r) => r.source),
-    ]);
+    const known = new Set(["printWidth", "overrides", ...prettierMappings.map((r) => r.source)]);
     for (const key of Object.keys(p))
       if (!known.has(key))
         report.omitted.push(`Prettier ${key}: no Markdown mapping; requires manual migration.`);
@@ -624,16 +620,16 @@ export function convertConfig(input: {
         );
   }
   if (input.markdownlint) {
+    const markdownlintMappings = competitorMappings.filter((row) => row.source.startsWith("MD"));
     const m = Object.create(null) as Values;
     for (const [rawKey, rawValue] of Object.entries(input.markdownlint)) {
       const key = rawKey.toLowerCase();
-      const rows = competitorMappings.filter(
+      const rows = markdownlintMappings.filter(
         (row) =>
-          row.source.startsWith("MD") &&
-          (row.source.toLowerCase() === key ||
-            row.alias === key ||
-            row.aliases?.includes(key) ||
-            row.tags?.includes(key)),
+          row.source.toLowerCase() === key ||
+          row.alias === key ||
+          row.aliases?.includes(key) ||
+          row.tags?.includes(key),
       );
       const value =
         rawValue && typeof rawValue === "object" && !Array.isArray(rawValue)
@@ -644,7 +640,7 @@ export function convertConfig(input: {
       if (rows.length) for (const row of rows) m[row.source] = value;
       else m[key] = value;
     }
-    for (const row of competitorMappings.filter((r) => r.source.startsWith("MD"))) {
+    for (const row of markdownlintMappings) {
       const setting = m[row.source];
       if (setting === false || (setting === undefined && (m.default === false || row.disabled)))
         continue;
@@ -750,12 +746,11 @@ export function convertConfig(input: {
       if (row.issue)
         report.omitted.push(`${row.source}: partial or missing counterpart; #${row.issue}.`);
     }
-    for (const row of competitorMappings.filter((r) => r.source.startsWith("MD"))) {
+    for (const row of markdownlintMappings) {
       if (m[row.source] !== false || !row.rule || !rules[row.rule]) continue;
-      const another = competitorMappings.some(
+      const another = markdownlintMappings.some(
         (r) =>
           r !== row &&
-          r.source.startsWith("MD") &&
           r.rule === row.rule &&
           m[r.source] !== false &&
           (m[r.source] !== undefined || (m.default !== false && !r.disabled)),
@@ -785,8 +780,8 @@ export function convertConfig(input: {
   const spacing = rules["style/block-spacing"];
   const blanks = rules["style/blank-lines"];
   if (Array.isArray(spacing) && Array.isArray(blanks)) {
-    const spacingOptions = spacing[1] as Values;
-    const blankOptions = blanks[1] as Values;
+    const spacingOptions = setting(spacing).options;
+    const { options: blankOptions, severity } = setting(blanks);
     const count = Math.max(
       1,
       ...[spacingOptions.linesAbove, spacingOptions.linesBelow].flatMap((v) =>
@@ -794,7 +789,7 @@ export function convertConfig(input: {
       ),
     );
     if (count > Number(blankOptions.maximum ?? 1)) {
-      rules["style/blank-lines"] = [blanks[0], { ...blankOptions, maximum: count }];
+      rules["style/blank-lines"] = [severity, { ...blankOptions, maximum: count }];
       report.conflicts.push(`MD022 heading spacing wins over MD012: maximum raised to ${count}.`);
     }
   }
@@ -804,19 +799,14 @@ export function convertConfig(input: {
   // wins, as the rule documentation advises for this pair.
   const listIndent = rules["style/list-indent"];
   const quoteMarker = rules["style/quote-marker"];
-  const quoteOptions = Array.isArray(quoteMarker) ? ((quoteMarker[1] as Values) ?? {}) : {};
+  const { options: quoteOptions, severity: quoteSeverity } = setting(quoteMarker ?? "off");
   if (
     Array.isArray(listIndent) &&
-    (listIndent[1] as Values | undefined)?.startIndented === true &&
-    quoteMarker !== undefined &&
-    quoteMarker !== "off" &&
-    !(Array.isArray(quoteMarker) && quoteMarker[0] === "off") &&
+    setting(listIndent).options.startIndented === true &&
+    quoteSeverity !== "off" &&
     quoteOptions.listItems !== false
   ) {
-    rules["style/quote-marker"] = [
-      Array.isArray(quoteMarker) ? quoteMarker[0] : quoteMarker,
-      { ...quoteOptions, listItems: false },
-    ];
+    rules["style/quote-marker"] = [quoteSeverity, { ...quoteOptions, listItems: false }];
     report.conflicts.push(
       "MD007 start_indented wins over MD027 list_items: style/quote-marker listItems is false, since the two would undo each other in quoted lists.",
     );

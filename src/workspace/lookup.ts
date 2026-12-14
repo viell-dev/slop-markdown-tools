@@ -2,6 +2,8 @@ import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "no
 import type { Stats } from "node:fs";
 import path from "node:path";
 import { refusal } from "./access.js";
+import { isMissing } from "./errors.js";
+import { pathWithin } from "./paths.js";
 import { decodeText } from "./encoding.js";
 import type { LookupResult } from "./types.js";
 
@@ -53,8 +55,7 @@ export function unlistedLookup(set: {
         try {
           for (const name of namesIn(folder, part)) next.push(`${folder}/${name}`);
         } catch (error) {
-          const code = (error as NodeJS.ErrnoException).code;
-          if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP") continue;
+          if (isMissing(error, { loop: true })) continue;
           if (refusal(error)) return { type: "unreadable", at: folder };
           throw error;
         }
@@ -110,23 +111,19 @@ function onDisk(root: string, name: string): LookupResult | undefined {
       if (!lstatSync(path.join(root, step)).isSymbolicLink()) continue;
       actual = realpathSync.native(path.join(root, step));
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
       // A path through something that is not there, or a link that leads nowhere.
-      if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP") return undefined;
+      if (isMissing(error, { loop: true })) return undefined;
       if (refusal(error))
         return { type: "unreadable", at: count > 1 ? parts.slice(0, count - 1).join("/") : step };
       throw error;
     }
-    const relative = path.relative(root, actual);
-    if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
-      return { type: "outside", through: step };
+    if (pathWithin(root, actual) === undefined) return { type: "outside", through: step };
   }
   let info: Stats;
   try {
     info = statSync(path.join(root, name));
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP") return undefined;
+    if (isMissing(error, { loop: true })) return undefined;
     if (refusal(error)) return { type: "unreadable", at: name };
     throw error;
   }

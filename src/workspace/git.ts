@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { exists } from "./access.js";
+import { errorCode, isMissing } from "./errors.js";
 
 /**
  * The text of a file that need not be there, or undefined when nothing, or a
@@ -13,8 +14,7 @@ export async function optionalText(file: string): Promise<string | undefined> {
   try {
     return await readFile(file, "utf8");
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR" || code === "EISDIR") return undefined;
+    if (isMissing(error) || errorCode(error) === "EISDIR") return undefined;
     throw error;
   }
 }
@@ -118,7 +118,7 @@ function runGit(
   });
 }
 /** The settings of Git's configuration that decide how a repository's ignore rules apply. */
-export interface IgnoreSettings {
+interface IgnoreSettings {
   /**
    * The global excludes file: `core.excludesFile`, else
    * `$XDG_CONFIG_HOME/git/ignore`, by default `~/.config/git/ignore`.

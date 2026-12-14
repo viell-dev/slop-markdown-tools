@@ -3,15 +3,16 @@ import type { Document } from "../core/types.js";
 import { walk } from "../syntax/walk.js";
 import { skipVitePressLink } from "../syntax/vitepress/links.js";
 import { vitepressTokens } from "../syntax/vitepress/projection.js";
+import { isExternalDestination } from "../workspace/resolver.js";
 import { htmlNavigationLimit } from "./html.js";
 
-export interface NavigationLink {
+interface NavigationLink {
   destination: string;
   wiki: boolean;
   line: number;
   column: number;
 }
-export interface NavigationLimit {
+interface NavigationLimit {
   message: string;
   line?: number;
   column?: number;
@@ -55,7 +56,7 @@ export function navigation(document: Document): {
             ? node.target
             : undefined;
     if (destination !== undefined) {
-      if (!/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(destination) && skipVitePressLink(document, node))
+      if (!isExternalDestination(destination) && skipVitePressLink(document, node))
         limits.push({
           ...position(node),
           message: "VitePress target/download links bypass modeled page-path resolution.",

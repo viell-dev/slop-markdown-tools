@@ -1,12 +1,12 @@
 import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Config, Plugin } from "../core/types.js";
-import { resolveConfig } from "../config/resolve.js";
 import { parse } from "../syntax/parse.js";
 import { exists, systemErrorText } from "../workspace/access.js";
 import { discoverContext } from "../workspace/discovery.js";
 import { decodeText } from "../workspace/encoding.js";
 import { isMarkdownName } from "../workspace/index.js";
+import { escapesRoot, posixPath } from "../workspace/paths.js";
 import { navigation } from "./navigation.js";
 import { reachableFrom } from "./graph.js";
 
@@ -85,13 +85,8 @@ export async function auditReachability(options: ReachabilityOptions): Promise<R
       options.entries.map((entry) => {
         // Native separators, as for discoverWorkspace's documents; a backslash is
         // part of a name where it does not separate folders (#1000).
-        const name = path.posix.normalize(entry.split(path.sep).join("/"));
-        if (
-          path.isAbsolute(entry) ||
-          /^(?:[A-Za-z]:|\/)/.test(name) ||
-          name === ".." ||
-          name.startsWith("../")
-        )
+        const name = path.posix.normalize(posixPath(entry));
+        if (path.isAbsolute(entry) || /^(?:[A-Za-z]:|\/)/.test(name) || escapesRoot(name))
           throw new Error(`Entry is outside the workspace: ${entry}`);
         return name;
       }),
@@ -108,7 +103,7 @@ export async function auditReachability(options: ReachabilityOptions): Promise<R
   );
   const { discovery, set } = context;
   const documents = discovery.selected.filter((name) =>
-    isMarkdownName(name, resolveConfig(discovery.options(name)).dialect),
+    isMarkdownName(name, context.documentOptions(name).dialect),
   );
   const candidates = new Set(documents);
   for (const entry of entries)
@@ -149,8 +144,7 @@ export async function auditReachability(options: ReachabilityOptions): Promise<R
       });
       continue;
     }
-    const processOptions = await context.targetOptions(name);
-    const { dialect, vitepress } = resolveConfig(processOptions);
+    const { options: processOptions, dialect, vitepress } = await context.targetOptions(name);
     const document = parse(source, dialect, name, options.plugins, vitepress);
     scanned.push(name);
     const { links, limits } = navigation(document);
@@ -161,7 +155,7 @@ export async function auditReachability(options: ReachabilityOptions): Promise<R
       // Document reachability does not depend on fragment validity. Avoid reading target
       // anchors (or VitePress includes) merely to determine which document a link names.
       const destination = link.destination.split("#", 1)[0]!;
-      const result = processOptions.workspace!.resolve(name, destination, dialect, link.wiki);
+      const result = processOptions.workspace.resolve(name, destination, dialect, link.wiki);
       if (result.status === "external") continue;
       if (
         result.status !== "resolved" ||

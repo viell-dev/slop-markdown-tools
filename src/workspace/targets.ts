@@ -477,7 +477,6 @@ export function createTargetIndex(
     overlapCandidates,
     searchCandidates,
     vitepressRoot,
-    vitepressOptions: options.vitepress ?? {},
   };
 }
 export type TargetIndex = ReturnType<typeof createTargetIndex>;

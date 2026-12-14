@@ -2,6 +2,7 @@ import path from "node:path";
 import spawn from "cross-spawn";
 import type { CodeFormatter } from "../core/types.js";
 import { terminateTree, terminationWaitMs, unconfirmed } from "./terminate.js";
+import { errorMessage } from "../workspace/errors.js";
 
 /** Run a configured executable with argument arrays and a bounded UTF-8 response. */
 export function runFormatter(
@@ -44,6 +45,7 @@ export function runFormatter(
     // Ends a termination attempt still running when the result is settled.
     const ending = new AbortController();
     const limit = formatter.maxOutputBytes ?? 1024 * 1024;
+    const timeout = formatter.timeoutMs ?? 10000;
     const finish = (error?: string) => {
       if (finished) return;
       finished = true;
@@ -91,16 +93,10 @@ export function runFormatter(
             reportStopped();
           }
         },
-        (error: unknown) =>
-          finish(
-            `${reason}, ${unconfirmed(error instanceof Error ? error.message : String(error))}`,
-          ),
+        (error: unknown) => finish(`${reason}, ${unconfirmed(errorMessage(error))}`),
       );
     };
-    const timer = setTimeout(
-      () => stop(`exceeded its ${formatter.timeoutMs ?? 10000} ms timeout`),
-      formatter.timeoutMs ?? 10000,
-    );
+    const timer = setTimeout(() => stop(`exceeded its ${timeout} ms timeout`), timeout);
     child.once("error", (error) => finish(`could not start (${error.message})`));
     child.stdout!.on("data", (chunk: Buffer) => {
       outputBytes += chunk.length;

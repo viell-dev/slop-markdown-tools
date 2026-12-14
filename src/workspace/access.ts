@@ -1,4 +1,5 @@
 import { stat } from "node:fs/promises";
+import { errorCode, isMissing } from "./errors.js";
 
 /**
  * The error codes with which a system refuses to let the process read a path:
@@ -18,11 +19,8 @@ export type RefusalCode = keyof typeof refusals;
 
 /** The code of an error that refuses a read, or undefined for any other error. */
 export function refusal(error: unknown): RefusalCode | undefined {
-  const code =
-    typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
-  return typeof code === "string" && Object.hasOwn(refusals, code)
-    ? (code as RefusalCode)
-    : undefined;
+  const code = errorCode(error);
+  return code !== undefined && Object.hasOwn(refusals, code) ? (code as RefusalCode) : undefined;
 }
 /** A refusal in words, such as `EACCES: permission denied`. */
 export function refusalText(code: RefusalCode): string {
@@ -53,11 +51,8 @@ export function systemErrorText(error: unknown): string | undefined {
  * is a fault and is returned as it is.
  */
 export function pathError(role: string, given: string, error: unknown): unknown {
-  const code =
-    typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
   // A path through something that is not a directory leads nowhere either.
-  if (code === "ENOENT" || code === "ENOTDIR")
-    return new Error(`${role} does not exist: ${given}`, { cause: error });
+  if (isMissing(error)) return new Error(`${role} does not exist: ${given}`, { cause: error });
   const refused = refusal(error);
   return refused
     ? new Error(`${role} cannot be read: ${given} (${refusalText(refused)})`, { cause: error })
@@ -72,8 +67,7 @@ export async function exists(file: string): Promise<boolean> {
     await stat(file);
     return true;
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    if (isMissing(error)) return false;
     throw error;
   }
 }

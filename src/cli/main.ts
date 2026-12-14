@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { Command, CommanderError, InvalidArgumentError, Option } from "commander";
-import { readFile, realpath, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { lint, ruleRegistry } from "../core/engine.js";
@@ -10,14 +10,22 @@ import type { ConversionReport } from "../config/convert.js";
 import { prepare } from "../core/rule-registry.js";
 import { loadConfig, loadConfigWithoutFile, searchConfig, configFiles } from "../config/load.js";
 import { adjust, listed, presetNames, ruleChange, type RuleChange } from "./settings.js";
-import { dialectAliases, dialects, resolveConfig } from "../config/resolve.js";
+import { aliasesOf, dialectAliases, dialects, resolveConfig } from "../config/resolve.js";
 import { isIgnoredInput, OutsideWorkspace, skippedMessage } from "../workspace/files.js";
 import { replacementFailure, replacementProblem, writeFormatted } from "../workspace/writes.js";
-import { assumedDialect, checkRoot, discoverFrom } from "../workspace/discovery.js";
+import {
+  assumedDialect,
+  checkRoot,
+  discoverFrom,
+  type WorkspaceDiscovery,
+} from "../workspace/discovery.js";
 import { enclosingVault } from "../workspace/vault.js";
 import { exists, refusal, refusalText } from "../workspace/access.js";
 import { decodeText, NotUtf8Error } from "../workspace/encoding.js";
 import { auditReachability } from "../audit/reachability.js";
+import { errorMessage } from "../workspace/errors.js";
+import { pathWithin, posixPath } from "../workspace/paths.js";
+import { realOrSelf, realPathFor } from "../workspace/real-paths.js";
 import { unifiedDiff } from "./diff.js";
 import type { Config, Diagnostic, DialectName, Plugin } from "../core/types.js";
 
@@ -79,9 +87,7 @@ const competitorOption = [
 /** The dialects, each with its other names, as in "forgejo (alias: codeberg)". */
 const dialectList = dialects
   .map((dialect) => {
-    const aliases = Object.entries(dialectAliases).flatMap(([name, of]) =>
-      of === dialect ? [name] : [],
-    );
+    const aliases = aliasesOf(dialect);
     return aliases.length ? `${dialect} (alias: ${aliases.join(", ")})` : dialect;
   })
   .join(", ");
@@ -331,10 +337,7 @@ function configurationFault(error: unknown): boolean {
 }
 /** A path from the workspace root with forward slashes, or as it is when it lies outside. */
 function fromRoot(root: string, file: string): string {
-  const name = path.relative(root, file);
-  return name && !name.startsWith("..") && !path.isAbsolute(name)
-    ? name.split(path.sep).join("/")
-    : file;
+  return pathWithin(root, file) || file;
 }
 /**
  * One line for each competitor configuration file found and not used, and one
@@ -363,35 +366,13 @@ function competitorNotices(conversion: ConversionReport, root: string): string[]
   return lines;
 }
 /**
- * The real path of `file`, which need not exist: the real path of the nearest
- * directory above it that does, with the rest of `file` appended.
- */
-async function located(file: string): Promise<string> {
-  const rest: string[] = [];
-  for (let current = path.resolve(file); ;) {
-    try {
-      return path.join(await realpath(current), ...rest);
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) return path.resolve(file);
-      rest.unshift(path.basename(current));
-      current = parent;
-    }
-  }
-}
-/**
  * The path of `file`, which need not exist, from the workspace root, with
  * forward slashes, or undefined when it lies outside. Both are located through
  * their real paths, as discovery locates files, so that a root reached through
  * a link still holds the files below it.
  */
 async function workspacePath(root: string, file: string): Promise<string | undefined> {
-  const actual = await realpath(root).catch(() => root);
-  const name = path
-    .relative(actual, await located(file))
-    .split(path.sep)
-    .join("/");
-  return name === ".." || name.startsWith("../") || path.isAbsolute(name) ? undefined : name;
+  return pathWithin(await realOrSelf(root), await realPathFor(file, "lenient"));
 }
 /** The refusal of an input outside the workspace, with the root and the option that chooses another. */
 function outsideWorkspace(input: string, root: string): Error {
@@ -407,7 +388,26 @@ interface Report {
   diagnostics: Diagnostic[];
   output?: string;
 }
-async function run(mode: "lint" | "format", inputs: string[], flags: Flags) {
+type RunMode = "lint" | "format";
+
+/** A document that formatting changed, before and after. */
+interface Change {
+  file: string;
+  before: string;
+  after: string;
+}
+
+/** The errors and warnings that a run reports. */
+interface DiagnosticCounts {
+  errors: number;
+  warnings: number;
+}
+
+/**
+ * Stops with an error for options that cannot be combined. Returns the inputs,
+ * stdin when `--stdin-filepath` comes without paths, and whether stdin is one.
+ */
+function checkRunFlags(mode: RunMode, inputs: string[], flags: Flags) {
   // ESLint and markdownlint-cli2 fix with --fix, Prettier with --write.
   if (flags.fix)
     throw new Error(
@@ -426,14 +426,218 @@ async function run(mode: "lint" | "format", inputs: string[], flags: Flags) {
       throw new Error("Use --stdin-filepath with no paths or with - to read stdin.");
     if (inputs.length === 0) inputs = ["-"];
   }
-  if (inputs.includes("-") && flags.exclude?.length)
-    throw new Error("--exclude cannot be combined with stdin.");
-  if (inputs.includes("-") && flags.configStdin)
+  const stdin = inputs.includes("-");
+  if (stdin && flags.exclude?.length) throw new Error("--exclude cannot be combined with stdin.");
+  if (stdin && flags.configStdin)
     throw new Error(
       "--config-stdin reads the configuration from stdin, so the document cannot come from there too.",
     );
+  return { inputs, stdin };
+}
+
+/** A diagnostic about a whole file, at its start. */
+function fileDiagnostic(rule: string, message: string): Diagnostic {
+  return { start: 0, message, rule, severity: "error", line: 1, column: 1 };
+}
+
+/** Lints or formats each selected document, and collects its report and any change. */
+async function processDocuments(
+  mode: RunMode,
+  discovery: WorkspaceDiscovery,
+  compatibility: ConversionReport["compatibility"] | undefined,
+  { stdin, check }: { stdin: boolean; check: Flags["check"] },
+) {
+  const compatibilityWarnings = new Set<string>();
+  const reports: Report[] = [];
+  const changes: Change[] = [];
+  // Selected files that the system refused to let the tool read, or that are not UTF-8 text.
+  const unread: string[] = [];
+  for (const name of discovery.selected) {
+    const options = {
+      ...discovery.options(name),
+      compatibility,
+      onCompatibilityWarning: (message: string) => {
+        if (!compatibilityWarnings.has(message)) {
+          compatibilityWarnings.add(message);
+          process.stderr.write(`mdrefine: ${message}\n`);
+        }
+      },
+    };
+    let source: string;
+    try {
+      source = discovery.read(name);
+    } catch (error) {
+      // Report the file and carry on with the others; any other error is a fault.
+      const code = refusal(error);
+      const problem = code
+        ? `could not be read (${refusalText(code)})`
+        : error instanceof NotUtf8Error
+          ? `is not UTF-8 text (${error.reason})`
+          : undefined;
+      if (!problem) throw error;
+      unread.push(name);
+      reports.push({
+        path: name,
+        ...(mode === "format" ? { changed: false } : {}),
+        diagnostics: [
+          fileDiagnostic(
+            "engine/unreadable-file",
+            `The file ${problem} and was not ${mode === "lint" ? "linted" : "formatted"}.`,
+          ),
+        ],
+      });
+      continue;
+    }
+    if (mode === "lint") reports.push({ path: name, diagnostics: lint(source, options) });
+    else {
+      const result = await formatWithCode(source, { ...options, cwd: discovery.root });
+      reports.push({
+        path: name,
+        changed: result.changed,
+        diagnostics: result.diagnostics,
+        ...(stdin && !check ? { output: result.output } : {}),
+      });
+      if (result.changed) changes.push({ file: name, before: source, after: result.output });
+    }
+  }
+  return { reports, changes, unread };
+}
+
+/**
+ * Writes each changed document, and adds a diagnostic to its report where it
+ * could not be written; returns the documents written and those not written.
+ */
+async function writeChanges(root: string, changes: readonly Change[], reports: readonly Report[]) {
+  // Changed files that could not be written, each reported for its file.
+  const unwritten: string[] = [];
+  const refuse = (file: string, message: string) => {
+    unwritten.push(file);
+    reports
+      .find((report) => report.path === file)!
+      .diagnostics.unshift(fileDiagnostic("engine/unwritable-file", `${message}.`));
+  };
+  // The files that were written, in the order of the report.
+  const written: string[] = [];
+  for (const change of changes) {
+    const file = path.join(root, change.file);
+    // A file that may not be written, such as a read-only one, is left alone.
+    const problem = await replacementProblem(file);
+    if (problem) {
+      refuse(change.file, `${problem}; the file is unchanged`);
+      continue;
+    }
+    try {
+      await writeFormatted(file, change.before, change.after);
+      written.push(change.file);
+    } catch (error) {
+      const failure = replacementFailure(error);
+      if (!failure) throw error;
+      refuse(change.file, failure);
+    }
+  }
+  return { written, unwritten };
+}
+
+/** Writes the text report: skipped inputs, output or diffs, diagnostics, and the summary. */
+async function printTextReport({
+  mode,
+  discovery,
+  flags,
+  stdin,
+  showsDiff,
+  stdinSource,
+  reports,
+  changes,
+  unread,
+  written,
+  unwritten,
+  counts: { errors, warnings },
+}: {
+  mode: RunMode;
+  discovery: WorkspaceDiscovery;
+  flags: Flags;
+  stdin: boolean;
+  showsDiff: boolean;
+  stdinSource: string | undefined;
+  reports: readonly Report[];
+  changes: readonly Change[];
+  unread: number;
+  written: number;
+  unwritten: number;
+  counts: DiagnosticCounts;
+}) {
+  // Text names documents from the current directory, as Prettier does, so
+  // that a terminal or an editor opens them from where the command ran.
+  const here = await realOrSelf(process.cwd());
+  const shown = (name: string) => posixPath(path.relative(here, path.join(discovery.root, name)));
+  // Warnings about the run, not about a document: they do not change the exit status.
+  // A caller that passes every changed file can leave out those about ignored ones.
+  for (const item of discovery.skipped)
+    if (flags.warnIgnored !== false || !isIgnoredInput(item))
+      process.stderr.write(`mdrefine: warning: ${skippedMessage(item, shown)}\n`);
+  // An ignored document from stdin comes back unchanged, as in Prettier, so
+  // that an editor that replaces its text with the output loses nothing.
+  if (stdin && mode === "format" && !flags.check && !flags.diff)
+    process.stdout.write(reports[0]?.output ?? stdinSource ?? "");
+  else if (showsDiff)
+    for (const change of changes)
+      process.stdout.write(
+        unifiedDiff(
+          `a/${shown(change.file)}`,
+          `b/${shown(change.file)}`,
+          change.before,
+          change.after,
+        ),
+      );
+  for (const report of reports)
+    for (const item of report.diagnostics)
+      process.stderr.write(
+        `${shown(report.path)}:${item.line}:${item.column}: ${item.severity} ${item.rule}: ${item.message}\n`,
+      );
+  // The files to fix when a check fails, as Prettier's --check lists them.
+  if (mode === "format" && flags.check && !flags.diff && !stdin)
+    for (const change of changes) process.stderr.write(`${shown(change.file)}\n`);
+  if (!stdin) {
+    // Lint changes nothing, so its summary counts what it reported instead.
+    const outcome =
+      mode === "lint"
+        ? `${errors} error(s), ${warnings} warning(s)`
+        : flags.write
+          ? `${written} written`
+          : `${changes.length} would change`;
+    process.stderr.write(
+      `${discovery.selected.length - unread} file(s) ${mode === "lint" ? "linted" : "processed"}; ${outcome}${unread ? `; ${unread} could not be read` : ""}${unwritten ? `; ${unwritten} could not be written` : ""}.\n`,
+    );
+  }
+}
+
+/** 2 for a failure to operate, 1 for findings or changes that a check fails on, else 0. */
+function exitStatus(
+  mode: RunMode,
+  flags: Flags,
+  {
+    stdin,
+    failed,
+    unwritten,
+    changed,
+  }: {
+    stdin: boolean;
+    failed: boolean;
+    unwritten: number;
+    changed: number;
+  },
+  { errors, warnings }: DiagnosticCounts,
+): number {
+  const tooManyWarnings = flags.maxWarnings !== undefined && warnings > flags.maxWarnings;
+  if (failed || unwritten > 0) return 2;
+  const checksForChanges =
+    flags.check || (mode === "format" && !stdin && !flags.write && !flags.diff);
+  return errors > 0 || tooManyWarnings || (checksForChanges && changed > 0) ? 1 : 0;
+}
+
+async function run(mode: RunMode, supplied: string[], flags: Flags) {
+  const { inputs, stdin } = checkRunFlags(mode, supplied, flags);
   const { root, ...loaded } = await workspace(flags);
-  const stdin = inputs.includes("-");
   if (stdin && (inputs.length !== 1 || flags.write))
     throw new Error(
       mode === "lint"
@@ -468,70 +672,17 @@ async function run(mode: "lint" | "format", inputs: string[], flags: Flags) {
   });
   // Skipped inputs and stdin already say what happened, and JSON reports an empty
   // file list; the notice explains only a selection that silently came up empty.
-  if (
-    discovery.selected.length === 0 &&
-    discovery.skipped.length === 0 &&
-    !flags.json &&
-    !inputs.includes("-")
-  )
+  if (discovery.selected.length === 0 && discovery.skipped.length === 0 && !flags.json && !stdin)
     process.stderr.write("mdrefine: No documents selected.\n");
-  const compatibilityWarnings = new Set<string>();
-  const reports: Report[] = [];
-  const changes: { file: string; before: string; after: string }[] = [];
-  // Selected files that the system refused to let the tool read, or that are not UTF-8 text.
-  const unread: string[] = [];
-  for (const name of discovery.selected) {
-    const options = {
-      ...discovery.options(name),
-      compatibility: loaded.compatibility,
-      onCompatibilityWarning: (message: string) => {
-        if (!compatibilityWarnings.has(message)) {
-          compatibilityWarnings.add(message);
-          process.stderr.write(`mdrefine: ${message}\n`);
-        }
-      },
-    };
-    let source: string;
-    try {
-      source = discovery.read(name);
-    } catch (error) {
-      // Report the file and carry on with the others; any other error is a fault.
-      const code = refusal(error);
-      const problem = code
-        ? `could not be read (${refusalText(code)})`
-        : error instanceof NotUtf8Error
-          ? `is not UTF-8 text (${error.reason})`
-          : undefined;
-      if (!problem) throw error;
-      unread.push(name);
-      reports.push({
-        path: name,
-        ...(mode === "format" ? { changed: false } : {}),
-        diagnostics: [
-          {
-            start: 0,
-            message: `The file ${problem} and was not ${mode === "lint" ? "linted" : "formatted"}.`,
-            rule: "engine/unreadable-file",
-            severity: "error",
-            line: 1,
-            column: 1,
-          },
-        ],
-      });
-      continue;
-    }
-    if (mode === "lint") reports.push({ path: name, diagnostics: lint(source, options) });
-    else {
-      const result = await formatWithCode(source, { ...options, cwd: discovery.root });
-      reports.push({
-        path: name,
-        changed: result.changed,
-        diagnostics: result.diagnostics,
-        ...(stdin && !flags.check ? { output: result.output } : {}),
-      });
-      if (result.changed) changes.push({ file: name, before: source, after: result.output });
-    }
-  }
+  const { reports, changes, unread } = await processDocuments(
+    mode,
+    discovery,
+    loaded.compatibility,
+    {
+      stdin,
+      check: flags.check,
+    },
+  );
   // A document that could not be read, had a rule refused or failing on it, or
   // could not be written is a failure to operate, reported for its own file,
   // and the run ends with status 2. Files do not depend on one another's
@@ -540,41 +691,10 @@ async function run(mode: "lint" | "format", inputs: string[], flags: Flags) {
   const failed =
     unread.length > 0 ||
     reports.some((report) => report.diagnostics.some((item) => failures.has(item.rule)));
-  // Changed files that could not be written, each reported for its file.
-  const unwritten: string[] = [];
-  const refuse = (file: string, message: string) => {
-    unwritten.push(file);
-    reports
-      .find((report) => report.path === file)!
-      .diagnostics.unshift({
-        start: 0,
-        message: `${message}.`,
-        rule: "engine/unwritable-file",
-        severity: "error",
-        line: 1,
-        column: 1,
-      });
-  };
-  // The files that were written, in the order of the report.
-  const written: string[] = [];
-  if (flags.write)
-    for (const change of changes) {
-      const file = path.join(discovery.root, change.file);
-      // A file that may not be written, such as a read-only one, is left alone.
-      const problem = await replacementProblem(file);
-      if (problem) {
-        refuse(change.file, `${problem}; the file is unchanged`);
-        continue;
-      }
-      try {
-        await writeFormatted(file, change.before, change.after);
-        written.push(change.file);
-      } catch (error) {
-        const failure = replacementFailure(error);
-        if (!failure) throw error;
-        refuse(change.file, failure);
-      }
-    }
+  const { written, unwritten } = flags.write
+    ? await writeChanges(discovery.root, changes, reports)
+    : { written: [], unwritten: [] };
+  const showsDiff = mode === "format" && !flags.write && (!flags.check || !!flags.diff);
   // As in ESLint, --quiet leaves warnings out of the report and of what counts them.
   if (flags.quiet)
     for (const report of reports)
@@ -582,6 +702,7 @@ async function run(mode: "lint" | "format", inputs: string[], flags: Flags) {
   const diagnostics = reports.flatMap((report) => report.diagnostics);
   const count = (severity: Diagnostic["severity"]) =>
     diagnostics.filter((item) => item.severity === severity).length;
+  const counts = { errors: count("error"), warnings: count("warn") };
   if (flags.json)
     process.stdout.write(
       JSON.stringify(
@@ -598,73 +719,31 @@ async function run(mode: "lint" | "format", inputs: string[], flags: Flags) {
         2,
       ) + "\n",
     );
-  else {
-    // Text names documents from the current directory, as Prettier does, so
-    // that a terminal or an editor opens them from where the command ran.
-    const here = await realpath(process.cwd()).catch(() => process.cwd());
-    const shown = (name: string) =>
-      path.relative(here, path.join(discovery.root, name)).split(path.sep).join("/");
-    // Warnings about the run, not about a document: they do not change the exit status.
-    // A caller that passes every changed file can leave out those about ignored ones.
-    for (const item of discovery.skipped)
-      if (flags.warnIgnored !== false || !isIgnoredInput(item))
-        process.stderr.write(`mdrefine: warning: ${skippedMessage(item, shown)}\n`);
-    // An ignored document from stdin comes back unchanged, as in Prettier, so
-    // that an editor that replaces its text with the output loses nothing.
-    if (stdin && mode === "format" && !flags.check && !flags.diff)
-      process.stdout.write(reports[0]?.output ?? Object.values(documents ?? {})[0] ?? "");
-    else if (mode === "format" && (!flags.check || flags.diff) && !flags.write)
-      for (const change of changes)
-        process.stdout.write(
-          unifiedDiff(
-            `a/${shown(change.file)}`,
-            `b/${shown(change.file)}`,
-            change.before,
-            change.after,
-          ),
-        );
-    for (const report of reports)
-      for (const item of report.diagnostics)
-        process.stderr.write(
-          `${shown(report.path)}:${item.line}:${item.column}: ${item.severity} ${item.rule}: ${item.message}\n`,
-        );
-    // The files to fix when a check fails, as Prettier's --check lists them.
-    if (mode === "format" && flags.check && !flags.diff && !stdin)
-      for (const change of changes) process.stderr.write(`${shown(change.file)}\n`);
-    if (!stdin) {
-      // Lint changes nothing, so its summary counts what it reported instead.
-      const outcome =
-        mode === "lint"
-          ? `${count("error")} error(s), ${count("warn")} warning(s)`
-          : flags.write
-            ? `${written.length} written`
-            : `${changes.length} would change`;
-      process.stderr.write(
-        `${discovery.selected.length - unread.length} file(s) ${mode === "lint" ? "linted" : "processed"}; ${outcome}${unread.length ? `; ${unread.length} could not be read` : ""}${unwritten.length ? `; ${unwritten.length} could not be written` : ""}.\n`,
-      );
-    }
-  }
-  if (
-    mode === "format" &&
-    !flags.write &&
-    (!flags.check || flags.diff) &&
-    !stdin &&
-    !flags.json &&
-    changes.length > 0
-  )
+  else
+    await printTextReport({
+      mode,
+      discovery,
+      flags,
+      stdin,
+      showsDiff,
+      stdinSource: Object.values(documents ?? {})[0],
+      reports,
+      changes,
+      unread: unread.length,
+      written: written.length,
+      unwritten: unwritten.length,
+      counts,
+    });
+  if (showsDiff && !stdin && !flags.json && changes.length > 0)
     process.stderr.write("Use --write to apply formatting changes.\n");
-  const errors = count("error") > 0;
-  const tooManyWarnings = flags.maxWarnings !== undefined && count("warn") > flags.maxWarnings;
-  process.exitCode =
-    failed || unwritten.length > 0
-      ? 2
-      : errors ||
-          tooManyWarnings ||
-          ((flags.check || (mode === "format" && !stdin && !flags.write && !flags.diff)) &&
-            changes.length > 0)
-        ? 1
-        : 0;
+  process.exitCode = exitStatus(
+    mode,
+    flags,
+    { stdin, failed, unwritten: unwritten.length, changed: changes.length },
+    counts,
+  );
 }
+
 common(
   program
     .command("lint")
@@ -768,7 +847,7 @@ workspaceOptions(
   const name = await workspacePath(root, file);
   if (name === undefined) throw outsideWorkspace(file, root);
   // The search for the document's vault starts from the root's real path too.
-  const actual = await realpath(root).catch(() => root);
+  const actual = await realOrSelf(root);
   process.stdout.write(
     JSON.stringify(
       {
@@ -832,8 +911,7 @@ configCommand
           ? path.dirname(search.file)
           : search.fallbackRoot;
     // From the current directory, as the destination was found from it.
-    const shown = (file: string) =>
-      path.relative(process.cwd(), file).split(path.sep).join("/") || ".";
+    const shown = (file: string) => posixPath(path.relative(process.cwd(), file)) || ".";
     if (flags.write)
       for (const name of configFiles)
         if (await exists(path.join(destination, name)))
@@ -1006,9 +1084,7 @@ try {
   } else {
     // A rule setting that cannot be used is found while a document is processed.
     const where = configurationFault(error) ? `Invalid configuration ${configuration!.name}: ` : "";
-    process.stderr.write(
-      `mdrefine: ${where}${error instanceof Error ? error.message : String(error)}\n`,
-    );
+    process.stderr.write(`mdrefine: ${where}${errorMessage(error)}\n`);
     process.exitCode = 2;
   }
 }

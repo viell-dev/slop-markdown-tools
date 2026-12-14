@@ -3,11 +3,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { parseTree, printParseErrorCode } from "jsonc-parser";
-import type { Node, ParseError, ParseOptions } from "jsonc-parser";
+import type { Node, ParseError } from "jsonc-parser";
 import { parseDocument, visit } from "yaml";
 import type { Config, Plugin } from "../core/types.js";
 import { configProblem, validateConfig } from "./resolve.js";
 import { reservedPluginName } from "../core/engine.js";
+import { errorMessage } from "../workspace/errors.js";
+import { posixPath } from "../workspace/paths.js";
 import { exists, pathError, refusal, refusalText } from "../workspace/access.js";
 import { isVault } from "../workspace/vault.js";
 import { splitByteOrderMark } from "../syntax/parse.js";
@@ -80,12 +82,24 @@ function syntaxProblem(text: string, error: ParseError): string {
   return syntaxProblems[code] ?? code;
 }
 /**
- * The value of JSONC text, read as jsonc-parser's `parse` reads it, except that
- * every name becomes an own property. `parse` assigns them, so a `"__proto__"`
- * name would replace the object's prototype instead of holding a value.
+ * Read JSONC with each key as an own property, including "__proto__", which
+ * jsonc-parser's parse() would assign to the prototype.
  */
-function jsonValue(text: string, errors: ParseError[], options: ParseOptions): unknown {
-  const tree = parseTree(text, errors, options);
+function readJsonc(
+  text: string,
+  name: string,
+  { disallowComments }: { disallowComments: boolean },
+): unknown {
+  const errors: ParseError[] = [];
+  const tree = parseTree(text, errors, { allowTrailingComma: true, disallowComments });
+  // The errors after the first mostly follow from it, as the parser recovers.
+  const [first] = errors;
+  if (first) {
+    const { line, column } = position(text, first.offset);
+    throw new Error(
+      `Invalid JSON configuration in ${name} at line ${line}, column ${column}: ${syntaxProblem(text, first)}`,
+    );
+  }
   return tree && treeValue(tree);
 }
 function treeValue(node: Node): unknown {
@@ -181,7 +195,7 @@ export async function loadConfig(
       const problem = configProblem(conversion.config);
       if (problem)
         throw new Error(
-          `Invalid configuration converted from ${conversion.sources.map((source) => path.relative(fallbackRoot, source).split(path.sep).join("/")).join(", ")}: ${problem}`,
+          `Invalid configuration converted from ${conversion.sources.map((source) => posixPath(path.relative(fallbackRoot, source))).join(", ")}: ${problem}`,
         );
       validateConfig(conversion.config);
       return {
@@ -213,28 +227,16 @@ export async function loadConfig(
       try {
         value = ((await import(pathToFileURL(file).href)) as { default: unknown }).default;
       } catch (error) {
-        throw new Error(
-          `Cannot load configuration file ${shown}: ${error instanceof Error ? error.message : String(error)}`,
-          { cause: error },
-        );
+        throw new Error(`Cannot load configuration file ${shown}: ${errorMessage(error)}`, {
+          cause: error,
+        });
       }
     } else {
-      const errors: ParseError[] = [];
       // RFC 8259 lets a parser ignore a byte order mark, which some Windows
       // programs write at the start of a UTF-8 file; error offsets count after it.
-      const json = splitByteOrderMark(text)[1];
-      value = jsonValue(json, errors, {
-        allowTrailingComma: true,
+      value = readJsonc(splitByteOrderMark(text)[1], shown, {
         disallowComments: file.endsWith(".json"),
       });
-      // The errors after the first mostly follow from it, as the parser recovers.
-      const [first] = errors;
-      if (first) {
-        const { line, column } = position(json, first.offset);
-        throw new Error(
-          `Invalid JSON configuration in ${shown} at line ${line}, column ${column}: ${syntaxProblem(json, first)}`,
-        );
-      }
     }
     const problem = configProblem(value);
     if (problem) throw new Error(`Invalid configuration in ${shown}: ${problem}`);
@@ -282,7 +284,7 @@ export async function loadConfigWithoutFile(
  * only JSON's kinds of value, without the tags of YAML 1.1 such as `!!binary`.
  * A tag that is not resolved is a warning, which the readers refuse.
  */
-export const yamlOptions = {
+const yamlOptions = {
   version: "1.2",
   prettyErrors: false,
   resolveKnownTags: false,
@@ -333,7 +335,7 @@ export function yamlValue(text: string): { value: unknown } | { problem: string;
   try {
     return { value: document.toJS({ maxAliasCount: 100 }) as unknown };
   } catch (error) {
-    return { problem: error instanceof Error ? error.message : String(error) };
+    return { problem: errorMessage(error) };
   }
 }
 /**
@@ -344,18 +346,8 @@ export function yamlValue(text: string): { value: unknown } | { problem: string;
 function configText(text: string, name: string): unknown {
   const source = splitByteOrderMark(text)[1];
   // A quoted name or a comment after the opening brace.
-  if (/^\s*\{\s*(?:"|\/[/*])/.test(source)) {
-    const errors: ParseError[] = [];
-    const value = jsonValue(source, errors, { allowTrailingComma: true });
-    const [first] = errors;
-    if (first) {
-      const { line, column } = position(source, first.offset);
-      throw new Error(
-        `Invalid JSON configuration in ${name} at line ${line}, column ${column}: ${syntaxProblem(source, first)}`,
-      );
-    }
-    return value;
-  }
+  if (/^\s*\{\s*(?:"|\/[/*])/.test(source))
+    return readJsonc(source, name, { disallowComments: false });
   const read = yamlValue(source);
   if ("problem" in read) {
     if (read.offset === undefined)
@@ -473,10 +465,9 @@ async function loadPlugin(specifier: string, file: string): Promise<Plugin> {
   try {
     plugin = ((await import(await locatePlugin(specifier, file))) as { default?: unknown }).default;
   } catch (error) {
-    throw new Error(
-      `Cannot load plugin "${specifier}" named in ${file}: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error },
-    );
+    throw new Error(`Cannot load plugin "${specifier}" named in ${file}: ${errorMessage(error)}`, {
+      cause: error,
+    });
   }
   if (
     !plugin ||

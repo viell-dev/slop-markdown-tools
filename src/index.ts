@@ -19,7 +19,33 @@ export { parse, range, textContent } from "./syntax/parse.js";
 export { createWorkspace } from "./workspace/index.js";
 export { unifiedDiff } from "./cli/diff.js";
 export type { LookupResult, WorkspaceOptions, WorkspaceSource } from "./workspace/index.js";
-export type * from "./core/types.js";
+export type {
+  Dialect,
+  VitePressOptions,
+  DialectName,
+  Severity,
+  RuleSetting,
+  JsonSchema,
+  JsonSchemaObject,
+  Edit,
+  Finding,
+  Diagnostic,
+  Document,
+  LinkResolution,
+  Workspace,
+  RuleContext,
+  Rule,
+  Plugin,
+  Override,
+  CodeFormatter,
+  ResolveOptions,
+  Config,
+  ResolvedConfig,
+  ResolveConfigOptions,
+  ProcessOptions,
+  SourceRange,
+  FormatResult,
+} from "./core/types.js";
 export type { ObsidianComment, ObsidianHighlight, WikiLink } from "./syntax/obsidian.js";
 
 export { convertConfig, competitorMappings } from "./config/convert.js";
