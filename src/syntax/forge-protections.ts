@@ -82,7 +82,7 @@ export function collectForgeProtections(
       end: { ...node.position!.end, offset: end },
     },
   });
-  const metadataEnd = forgeFrontMatterEnd(source, positions);
+  const metadataEnd = forgeFrontMatterEnd(source);
   const first = document.tree.children[0];
   if (
     metadataEnd !== undefined &&

@@ -1,5 +1,5 @@
 import type { Heading, Nodes } from "mdast";
-import { lineBreakMatcher } from "./source.js";
+import { lineBounds, lineBreakMatcher, lineStart as startOfLine } from "./source.js";
 export type ProtectionSource = ReturnType<typeof protectionSource>;
 /** A place in the source, as a node's position gives it. */
 export type Point = NonNullable<Nodes["position"]>["start"];
@@ -9,10 +9,8 @@ export const leaves = new Set<Nodes["type"]>(["paragraph", "heading", "table", "
 export function protectionSource(source: string) {
   /** The column of the first character from `offset` on, after spaces and tabs. */
   const columnAt = (offset: number) => {
-    let start = offset;
-    while (start > 0 && source[start - 1] !== "\n" && source[start - 1] !== "\r") start--;
     let column = 0;
-    for (let at = start; at < source.length; at++) {
+    for (let at = startOfLine(source, offset); at < source.length; at++) {
       const character = source[at];
       if (at >= offset && character !== " " && character !== "\t") break;
       column = character === "\t" ? column + 4 - (column % 4) : column + 1;
@@ -34,11 +32,7 @@ export function protectionSource(source: string) {
     return undefined;
   };
   /** Where the line holding `offset` starts. */
-  const lineStart = (offset: number) => {
-    let at = offset;
-    while (at > 0 && source[at - 1] !== "\n" && source[at - 1] !== "\r") at--;
-    return at;
-  };
+  const lineStart = (offset: number) => startOfLine(source, offset);
   /** A copy of `node` that starts at `start` and ends at `end`. */
   const stretch = (node: Nodes, start: Point, end: Point = node.position!.end): Nodes =>
     start.offset === node.position!.start.offset && end === node.position!.end
@@ -51,13 +45,7 @@ export function protectionSource(source: string) {
     return offset === start.offset ? start : { line: start.line, column: 1, offset };
   };
   /** The offsets where the line holding `offset` starts and ends. */
-  const lineAround = (offset: number): [number, number] => {
-    let start = offset;
-    while (start > 0 && source[start - 1] !== "\n" && source[start - 1] !== "\r") start--;
-    let end = offset;
-    while (end < source.length && source[end] !== "\n" && source[end] !== "\r") end++;
-    return [start, end];
-  };
+  const lineAround = (offset: number): [number, number] => lineBounds(source, offset, offset);
   /** Where each line from `start` to `end` after the first starts and ends. */
   const laterLines = (start: number, end: number): [number, number][] => {
     const found: [number, number][] = [];

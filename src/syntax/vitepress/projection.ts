@@ -1,7 +1,7 @@
 import type { Root, RootContent, InlineCode, Nodes } from "mdast";
 import type Token from "markdown-it/lib/token.mjs";
 import type { Document, Finding } from "../../core/types.js";
-import { lineStarts } from "../source.js";
+import { lineIndex, lineStarts } from "../source.js";
 import { attributed, blank, frontmatterEnd, readVitePress } from "./reader.js";
 import { walk } from "../walk.js";
 import { hasVueElementGap } from "./whitespace.js";
@@ -138,13 +138,7 @@ export function projectVitePress(document: Document): Projection {
   let projected = "";
   let previous = 0;
   const point = (at: number) => {
-    let line = 0;
-    let high = starts.length - 1;
-    while (line < high) {
-      const middle = (line + high + 1) >> 1;
-      if (starts[middle]! <= at) line = middle;
-      else high = middle - 1;
-    }
+    const line = lineIndex(starts, at);
     return { line: line + 1, column: at - starts[line]! + 1, offset: at };
   };
   for (const part of disjoint) {

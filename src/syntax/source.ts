@@ -61,3 +61,8 @@ function countBelow(values: number[], limit: number): number {
   return low;
 }
 export { escaped, countBelow };
+
+/** The zero-based index of the line holding `offset`, by the line starts that `lineStarts` returns. */
+export function lineIndex(starts: number[], offset: number): number {
+  return countBelow(starts, offset + 1) - 1;
+}

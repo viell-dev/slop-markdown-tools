@@ -2,7 +2,6 @@ import type { Nodes, Parents } from "mdast";
 import type { Document } from "../core/types.js";
 import { startsWithMarker } from "./parse.js";
 import { codeFence } from "./fences.js";
-import { lineBreakMatcher } from "./source.js";
 import { leaves } from "./protection-source.js";
 import type { ProtectionSource } from "./protection-source.js";
 
@@ -73,22 +72,19 @@ export function collectListProtections(document: Document, positions: Protection
   const next = new Set<Nodes>();
   const descriptions = new Set<Nodes>();
   const obsidian = document.dialect === "obsidian";
-  const { columnAt, textStart } = positions;
+  const { columnAt, textStart, laterLines } = positions;
   /**
    * In the Obsidian dialect, the offset of the marker on the first line of
    * `node` after its first that Obsidian reads as starting a list item where
    * CommonMark reads text; `quoted` says whether `node` is in a block quote.
    */
   const obsidianItem = (node: Nodes, quoted: boolean, callout: boolean): number | undefined => {
-    const end = node.position!.end.offset!;
     // A marker four or more columns right of the text is more of the text.
     const text = columnAt(node.position!.start.offset!);
-    const breaks = lineBreakMatcher();
-    breaks.lastIndex = node.position!.start.offset!;
-    for (let found = breaks.exec(source); found && found.index < end; found = breaks.exec(source)) {
-      const lineStart = found.index + found[0].length;
-      let lineEnd = lineStart;
-      while (lineEnd < end && source[lineEnd] !== "\n" && source[lineEnd] !== "\r") lineEnd++;
+    for (const [lineStart, lineEnd] of laterLines(
+      node.position!.start.offset!,
+      node.position!.end.offset!,
+    )) {
       const line = source.slice(lineStart, lineEnd);
       const prefix = /^[ \t>]*/.exec(line)![0].length;
       const content = line.slice(prefix);

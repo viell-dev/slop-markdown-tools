@@ -11,7 +11,7 @@ import { setting } from "../config/resolve.js";
 import { shown } from "../config/problems.js";
 import { parse, splitByteOrderMark } from "../syntax/parse.js";
 import { ambiguousObsidianEdit } from "../syntax/obsidian-boundaries.js";
-import { lineStarts } from "../syntax/source.js";
+import { lineIndex, lineStarts } from "../syntax/source.js";
 import { suppressions } from "./directives.js";
 import { checkRanges, covers, holds, moved, shifted, widen } from "./scope.js";
 import { builtInRules, phases, prepare } from "./rule-registry.js";
@@ -582,10 +582,9 @@ function formatText(
         const starts = refused.length ? lineStarts(output) : [];
         const refusals = refused.map(({ rule, before: tried, after }) => {
           const start = tried.source === output ? divergence(tried, after, workspace) : 0;
-          const { line } = diagnostic(starts, rule, "error", { start, message: "" });
           return diagnostic(starts, "engine/unsafe-format", "error", {
             start,
-            message: `${rule} would change the parsed meaning at line ${line}; none of its edits were applied.`,
+            message: `${rule} would change the parsed meaning at line ${lineIndex(starts, start) + 1}; none of its edits were applied.`,
           });
         });
         return {

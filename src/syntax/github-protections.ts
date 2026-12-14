@@ -1,6 +1,7 @@
 import type { Nodes, Parents } from "mdast";
 import type { Document } from "../core/types.js";
 import { leaves } from "./protection-source.js";
+import { lineEnd, lineStart } from "./source.js";
 
 /** GitHub's display-math paragraph can carry through a following native heading. */
 export function collectGithubMathProtections(document: Document): Set<Nodes> {
@@ -86,10 +87,8 @@ export function collectGithubLazyHtmlProtections(
   if (dialect !== "github" || !source.includes("<")) return;
   /** The visual column of `offset` on its line, with tabs to multiples of four. */
   const columnOf = (offset: number) => {
-    let start = offset;
-    while (start > 0 && source[start - 1] !== "\n" && source[start - 1] !== "\r") start--;
     let column = 0;
-    for (let at = start; at < offset; at++)
+    for (let at = lineStart(source, offset); at < offset; at++)
       column = source[at] === "\t" ? column + 4 - (column % 4) : column + 1;
     return column;
   };
@@ -146,8 +145,7 @@ export function collectGithubLazyHtmlProtections(
       nextTag = source.indexOf("<", from);
       if (nextTag < 0) nextTag = source.length;
     }
-    let to = from;
-    while (to < source.length && source[to] !== "\n" && source[to] !== "\r") to++;
+    const to = lineEnd(source, from);
     if (nextTag >= to) return to;
     const ended = endedBy(from, to, chain);
     if (!ended) return to;
@@ -187,11 +185,8 @@ export function collectGithubLazyHtmlProtections(
         if (
           (previous?.type === "paragraph" || previous?.type === "definition") &&
           previous.position?.end.line === node.position!.start.line - 1
-        ) {
-          let from = start;
-          while (from > 0 && source[from - 1] !== "\n" && source[from - 1] !== "\r") from--;
-          scanLine(from, chain);
-        }
+        )
+          scanLine(lineStart(source, start), chain);
         if (paragraphText(node))
           for (let at = start; at < end; at++) {
             if (source[at] !== "\n" && source[at] !== "\r") continue;

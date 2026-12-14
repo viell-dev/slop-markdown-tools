@@ -5,7 +5,7 @@ import { labelEnd } from "./parse.js";
 import { leaves } from "./protection-source.js";
 import type { Point, ProtectionSource } from "./protection-source.js";
 import { listMarker } from "./list-protections.js";
-import { lineBreak as lineEndingPattern, lineBreaks } from "./source.js";
+import { lineBreak, lineEnd, lineStart, lineStarts } from "./source.js";
 
 /** Reading-view HTML continuation, including raw physical root rows. */
 export function collectBlockHtml(
@@ -48,8 +48,7 @@ export function collectBlockHtml(
         // From the start of its line: a list item's marker there, `- ` in
         // `- *a*`, is text of the HTML block too.
         const offset = leaf.position.start.offset ?? 0;
-        let from = offset;
-        while (from > 0 && source[from - 1] !== "\n" && source[from - 1] !== "\r") from--;
+        const from = lineStart(source, offset);
         const start = { ...leaf.position.start, offset: from, column: 1 };
         const region = from === offset ? leaf : { ...leaf, position: { ...leaf.position, start } };
         htmlText.add(region);
@@ -62,7 +61,7 @@ export function collectBlockHtml(
           /^(?:`{3,}|~{3,})/.test(source.slice(offset, offset + 3)) &&
           source
             .slice(offset, leaf.position.end.offset)
-            .split(lineEndingPattern)
+            .split(lineBreak)
             .some((line) => (topLevel ? line.length === 0 : /^[>]*$/.test(line)))
         ) {
           openFences.add(stretch(leaf, start, { ...leaf.position.end, offset: source.length }));
@@ -80,9 +79,9 @@ export function collectBlockHtml(
         // independently of Live Preview's code/HTML union. Each root inside
         // that span is covered once, including gaps with no leaf at all.
         let end = leaf.position.end;
-        for (let cursor = lineBreak(source, end.offset!); cursor < source.length;) {
+        for (let cursor = lineEnd(source, end.offset!); cursor < source.length;) {
           const from = cursor + (source.startsWith("\r\n", cursor) ? 2 : 1);
-          cursor = lineBreak(source, from);
+          cursor = lineEnd(source, from);
           if (cursor === from) break;
           end = { offset: cursor, line: end.line + 1, column: cursor - from + 1 };
         }
@@ -136,9 +135,7 @@ export function collectEscapingHtml(
   }
   // Source positions for the extended raw regions. Build once, not once per
   // opener; the union scan below visits each token at most once (#435).
-  const starts = [0];
-  if (htmlRoots.length)
-    for (const found of lineBreaks(source)) starts.push(found.index + found[0].length);
+  const starts = htmlRoots.length ? lineStarts(source) : [0];
   let line = 0;
   const pointAt = (offset: number): Point => {
     // HTML roots and their union ends advance monotonically in source order.
@@ -299,7 +296,7 @@ export function collectHtmlListMarkers(
         child.type === "html" &&
         /^<\//.test(child.value) &&
         child.value
-          .split(lineEndingPattern)
+          .split(lineBreak)
           .slice(1)
           .some((line) => listMarker.test(line.trimStart())) &&
         followingList?.type === "list"
@@ -441,7 +438,7 @@ function obsidianHtmlEnd(
           : /^<![A-Za-z]/.test(first)
             ? ">"
             : undefined;
-  let reading = rootEnd ?? (block ? lineBreak(source, start) : start + 1);
+  let reading = rootEnd ?? (block ? lineEnd(source, start) : start + 1);
   if (block && rootEnd === undefined && explicit) {
     const from = start + (first.startsWith("<?") ? 1 : first.startsWith("<![CDATA[") ? 9 : 2);
     let end: number;
@@ -453,12 +450,12 @@ function obsidianHtmlEnd(
       const close = explicit.exec(source);
       end = close ? close.index + close[0].length : source.length;
     }
-    reading = lineBreak(source, end);
+    reading = lineEnd(source, end);
   } else if (block && rootEnd === undefined) {
     let cursor = reading;
     while (cursor < source.length) {
       cursor += source.startsWith("\r\n", cursor) ? 2 : 1;
-      const end = lineBreak(source, cursor);
+      const end = lineEnd(source, cursor);
       const line = source.slice(cursor, end);
       // Obsidian keeps whitespace-only lines as HTML source (#358), but a
       // physically empty line or bare quote markers end Reading view's block.
@@ -492,7 +489,7 @@ function obsidianHtmlEnd(
           // inside this HTML block (#433). Preserve its uncertain end.
           if (code?.toEnd) return source.length;
           cursor = code?.end ?? cursor + 1;
-          if (cursor > until) until = lineBreak(source, cursor);
+          if (cursor > until) until = lineEnd(source, cursor);
         } else if (source[cursor] === "<") break;
         else cursor++;
       }
@@ -515,7 +512,7 @@ function obsidianHtmlEnd(
       const end = source.indexOf(marker, at + (marker === "-->" ? 4 : marker === "]]>" ? 9 : 2));
       if (end < 0) return source.length;
       cursor = end + marker.length;
-      if (!stack.length && cursor > until) until = lineBreak(source, cursor);
+      if (!stack.length && cursor > until) until = lineEnd(source, cursor);
       continue;
     }
     const closing = source[at + 1] === "/";
@@ -562,7 +559,7 @@ function obsidianHtmlEnd(
     // roots are visited independently, preserving the Markdown between them
     // (#435). Block HTML still needs the union of both views' source lines.
     if (!block && !stack.length) return cursor;
-    if (!stack.length && cursor > until) until = lineBreak(source, cursor);
+    if (!stack.length && cursor > until) until = lineEnd(source, cursor);
   }
   return stack.length ? source.length : until;
 }
@@ -574,29 +571,29 @@ type HtmlCode = { end: number; toEnd: boolean };
 function htmlCodeSpans(source: string): Map<number, HtmlCode> {
   type HtmlRun = { from: number; length: number; lineEnd: number; fence: boolean };
   const runs: HtmlRun[] = [];
-  let lineEnd = -1;
+  let runLineEnd = -1;
   for (let from = source.indexOf("`"); from >= 0;) {
-    const first = from >= lineEnd;
+    const first = from >= runLineEnd;
     let fence = false;
     if (first) {
-      lineEnd = lineBreak(source, from);
-      let start = from;
-      while (start > 0 && source[start - 1] !== "\r" && source[start - 1] !== "\n") start--;
-      fence = /^(?:[ \t>]|(?:[-+*]|\d{1,9}[.)])[ \t])*$/.test(source.slice(start, from));
+      runLineEnd = lineEnd(source, from);
+      fence = /^(?:[ \t>]|(?:[-+*]|\d{1,9}[.)])[ \t])*$/.test(
+        source.slice(lineStart(source, from), from),
+      );
     }
     let after = from + 1;
     while (source[after] === "`") after++;
-    runs.push({ from, length: after - from, lineEnd, fence });
+    runs.push({ from, length: after - from, lineEnd: runLineEnd, fence });
     from = source.indexOf("`", after);
   }
   const result = new Map<number, HtmlCode>();
   const nearby = new Map<number, HtmlRun>();
   const later = new Map<number, HtmlRun>();
-  lineEnd = -1;
+  runLineEnd = -1;
   for (let index = runs.length - 1; index >= 0; index--) {
     const run = runs[index]!;
-    if (run.lineEnd !== lineEnd) nearby.clear();
-    lineEnd = run.lineEnd;
+    if (run.lineEnd !== runLineEnd) nearby.clear();
+    runLineEnd = run.lineEnd;
     const record = (from: number, length: number) => {
       const close = (length <= 2 ? nearby : later).get(length);
       result.set(from, {
@@ -612,11 +609,4 @@ function htmlCodeSpans(source: string): Map<number, HtmlCode> {
     later.set(run.length, run);
   }
   return result;
-}
-
-/** The offset of the first line break at or after `from`, or the length of `source`. */
-function lineBreak(source: string, from: number): number {
-  for (let at = from; at < source.length; at++)
-    if (source[at] === "\n" || source[at] === "\r") return at;
-  return source.length;
 }
