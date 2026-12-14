@@ -13,8 +13,8 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ### Fixed
 
-- `--config ""`, as from an unset shell variable, applies the configuration
-  file that the search finds, as no `--config` does, instead of the defaults
+- `--config ""`, as from an unset shell variable, applies the configuration file
+  that the search finds, as no `--config` does, instead of the defaults
   ([#1054](https://github.com/viell-dev/slop-markdown-tools/pull/1054)).
 
 ## 0.9.1 - 2026-12-13
