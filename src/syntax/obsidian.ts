@@ -1,4 +1,5 @@
 import type { Literal } from "mdast";
+import { markdownLineEnding, markdownSpace } from "micromark-util-character";
 import type { Extension, State, TokenizeContext, Tokenizer } from "micromark-util-types";
 import type { Extension as TreeExtension } from "mdast-util-from-markdown";
 
@@ -49,6 +50,14 @@ declare module "micromark-util-types" {
   }
 }
 
+// The markers' character codes, by the names of micromark-util-symbol's
+// `codes`. The compiled source imports its dependencies at runtime and that
+// package is not one of them, so the codes are spelled out, as in math.ts.
+const exclamationMark = 33;
+const percentSign = 37;
+const equalsTo = 61;
+const leftSquareBracket = 91;
+
 // Each text tokenizer keeps its own immutable source offsets. The extension
 // is shared across parses, so a single global range would suppress unrelated
 // documents. Failed scans retain no source, events or tree through this key.
@@ -63,7 +72,14 @@ const tokenize: Tokenizer = function (effects, ok, nok) {
   let previous: number | null = null;
   let count = 0;
   const start: State = (code) => {
-    opening = code === 33 ? "![[" : code === 91 ? "[[" : code === 37 ? "%%" : "==";
+    opening =
+      code === exclamationMark
+        ? "![["
+        : code === leftSquareBracket
+          ? "[["
+          : code === percentSign
+            ? "%%"
+            : "==";
     closing = opening.endsWith("[[") ? "]]" : opening;
     if (opening.endsWith("[[")) {
       const barren = barrenWiki.get(this);
@@ -80,13 +96,13 @@ const tokenize: Tokenizer = function (effects, ok, nok) {
     return index === opening.length ? body : open;
   };
   const body: State = (code) => {
-    if (code === null || (opening !== "%%" && code < 0 && code !== -1 && code !== -2)) {
+    if (code === null || (opening !== "%%" && markdownLineEnding(code))) {
       // Only a scan that found no closing pair proves the later suffix
       // barren. Empty closed literals such as `[[]]` fail elsewhere.
       if (opening.endsWith("[[")) barrenWiki.set(this, [opened, this.now().offset]);
       return nok(code);
     }
-    if (code < -2) {
+    if (markdownLineEnding(code)) {
       // Micromark subtokenizes each physical line separately. Expose every
       // line ending so a multiline inline comment can span more than two chunks.
       effects.exit("obsidianCommentData");
@@ -126,7 +142,7 @@ const tokenizeBlockComment: Tokenizer = function (effects, ok, nok) {
   let previous: number | null = null;
   let closed = false;
   const start: State = (code) => {
-    if (code !== 37 || interrupt) return nok(code);
+    if (code !== percentSign || interrupt) return nok(code);
     if (opened === 0) {
       effects.enter("obsidianBlockComment");
       effects.enter("obsidianCommentData");
@@ -136,12 +152,12 @@ const tokenizeBlockComment: Tokenizer = function (effects, ok, nok) {
     return opened === 2 ? body : start;
   };
   const body: State = (code) => {
-    if (code === null || (closed && code < -2)) {
+    if (code === null || (closed && markdownLineEnding(code))) {
       effects.exit("obsidianCommentData");
       effects.exit("obsidianBlockComment");
       return ok(code);
     }
-    if (code < -2) {
+    if (markdownLineEnding(code)) {
       effects.exit("obsidianCommentData");
       effects.enter("lineEnding");
       effects.consume(code);
@@ -150,9 +166,9 @@ const tokenizeBlockComment: Tokenizer = function (effects, ok, nok) {
       return before;
     }
     // Only blank space may follow the closing `%%` on its line.
-    if (closed && code !== 32 && code !== -1 && code !== -2) return nok(code);
+    if (closed && !markdownSpace(code)) return nok(code);
     effects.consume(code);
-    if (code === 37 && previous === 37) closed = true;
+    if (code === percentSign && previous === percentSign) closed = true;
     previous = code;
     return body;
   };
@@ -161,7 +177,7 @@ const tokenizeBlockComment: Tokenizer = function (effects, ok, nok) {
       effects.exit("obsidianBlockComment");
       return ok(code);
     }
-    if (code < -2) {
+    if (markdownLineEnding(code)) {
       effects.enter("lineEnding");
       effects.consume(code);
       effects.exit("lineEnding");
@@ -174,9 +190,14 @@ const tokenizeBlockComment: Tokenizer = function (effects, ok, nok) {
 };
 
 export const obsidianSyntax: Extension = {
-  flow: { 37: { name: "obsidianBlockComment", tokenize: tokenizeBlockComment, concrete: true } },
+  flow: {
+    [percentSign]: { name: "obsidianBlockComment", tokenize: tokenizeBlockComment, concrete: true },
+  },
   text: Object.fromEntries(
-    [33, 91, 37, 61].map((code) => [code, { name: "obsidianLiteral", tokenize }]),
+    [exclamationMark, leftSquareBracket, percentSign, equalsTo].map((code) => [
+      code,
+      { name: "obsidianLiteral", tokenize },
+    ]),
   ),
 };
 export const obsidianTree: TreeExtension = {
