@@ -17,6 +17,9 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   case folding equates with the configured spelling, such as `STRAẞE` for
   `Straße`, instead of failing with `engine/rule-error`
   ([#1052](https://github.com/viell-dev/slop-markdown-tools/pull/1052)).
+- `--config ""`, as from an unset shell variable, applies the configuration file
+  that the search finds, as no `--config` does, instead of the defaults
+  ([#1054](https://github.com/viell-dev/slop-markdown-tools/pull/1054)).
 
 ### Maintenance
 
