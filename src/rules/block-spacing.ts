@@ -13,10 +13,9 @@ import { isComponentBlock, vitepressTokens } from "../syntax/vitepress/projectio
 import { endsInOpenFence, takesLines } from "./blocks.js";
 import { codeFence } from "../syntax/fences.js";
 import { countBelow, lineStarts } from "../syntax/source.js";
-import { type Range } from "./shared.js";
 import { misreadTable } from "./protections.js";
 import { lineBounds, lineEnd, lineEnding, lineStart } from "../syntax/source.js";
-import { optionsSchema } from "./shared.js";
+import { type Range, located, optionsSchema } from "./shared.js";
 
 /** A line holding nothing but block quote markers and blank space. */
 const blankLine = /^[ \t>]*$/;
@@ -582,11 +581,7 @@ const blockSpacing: Rule = {
         const before = parent.children[index - 1]!;
         const after = parent.children[index]!;
         // A plugin's syntax can add a node without a source position.
-        const located = [before, after].every(
-          ({ position }) =>
-            position?.start.offset !== undefined && position.end.offset !== undefined,
-        );
-        if (!located) continue;
+        if (!located(before) || !located(after)) continue;
         const subject = subjectOf(document, parent, index, counts);
         if (!subject) continue;
         if (together(document, parent, index, directiveLines, includeFrontMatter)) {
@@ -618,7 +613,7 @@ const blockSpacing: Rule = {
             continue;
         }
         const line = prefix.replace(/[ \t]+$/, "");
-        const above = after.position!.start.line - 1;
+        const above = after.position.start.line - 1;
         if (!others.every((other) => other.keeps(above, line))) continue;
         // In a block quote, the parser counts the lines below a list or
         // footnote toward it, and reads the list as loose when two or more

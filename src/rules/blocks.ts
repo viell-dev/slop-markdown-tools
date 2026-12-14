@@ -22,7 +22,7 @@ import {
   lineEnding,
   lineStart,
 } from "../syntax/source.js";
-import { optionsSchema as schema } from "./shared.js";
+import { located, optionsSchema as schema } from "./shared.js";
 import { obsidianTabBreak } from "./protections.js";
 
 /** A physical line: where it starts, where its content ends, and where the next line starts. */
@@ -40,10 +40,6 @@ function physicalLines(source: string): Line[] {
   }
   if (start < source.length) lines.push({ start, end: source.length, next: source.length });
   return lines;
-}
-/** Whether the parser gave a node, perhaps one of a plugin's syntax, a source position. */
-function located(node: Nodes): boolean {
-  return node.position?.start.offset !== undefined && node.position.end.offset !== undefined;
 }
 /** Blocks whose lines hold other blocks, and blank lines between them. */
 const containers = new Set(["root", "blockquote", "list", "listItem", "footnoteDefinition"]);
@@ -349,7 +345,7 @@ const thematicBreak: Rule = {
               (above.type === "paragraph" ||
                 above.type === "definition" ||
                 (document.dialect === "obsidian" && above.type === "table")))) &&
-          above.position?.end.line === node.position!.start.line - 1
+          above.position?.end.line === node.position.start.line - 1
         )
           return;
       }

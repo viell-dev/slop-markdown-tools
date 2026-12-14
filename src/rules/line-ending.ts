@@ -4,6 +4,7 @@ import { otherReading, range, reread } from "../syntax/parse.js";
 import { lineEnding } from "../syntax/source.js";
 import { walk } from "../syntax/walk.js";
 import { vitepressWhitespaceLiterals } from "../syntax/vitepress/projection.js";
+import { takesFinalLineEnding } from "./blocks.js";
 import { optionsSchema } from "./shared.js";
 
 export const lineEndingRule: Rule = {
@@ -76,5 +77,24 @@ export const lineEndingRule: Rule = {
         message: "Keep line endings to preserve the document's meaning.",
       }));
     return findings;
+  },
+};
+
+export const finalNewline: Rule = {
+  description: "Ends a document that is not empty with a line break.",
+  kind: "style",
+  phase: "document",
+  schema: optionsSchema({}),
+  check({ document }) {
+    const { source } = document;
+    // An unclosed block at the end, such as an HTML comment, would take in the line ending.
+    if (!source || /[\r\n]$/.test(source) || takesFinalLineEnding(document)) return [];
+    return [
+      {
+        start: source.length,
+        message: "Add a final newline.",
+        edit: { start: source.length, end: source.length, text: lineEnding(source) },
+      },
+    ];
   },
 };

@@ -18,6 +18,12 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   `Straße`, instead of failing with `engine/rule-error`
   ([#1052](https://github.com/viell-dev/slop-markdown-tools/pull/1052)).
 
+### Maintenance
+
+- Tidy the rule modules: one shared position check, typed list indentation
+  changes, and the heading and code span rules in their own modules
+  ([#1053](https://github.com/viell-dev/slop-markdown-tools/pull/1053)).
+
 ## 0.9.1 - 2026-12-13
 
 Update the shipped glob matcher for upstream security advisories, which
