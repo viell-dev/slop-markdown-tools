@@ -1,11 +1,9 @@
-import type { Extension as MdastExtension } from "mdast-util-from-markdown";
-import type { Construct, State } from "micromark-util-types";
 import type { Nodes, Root } from "mdast";
 import { describe, expect, it } from "vitest";
 import { parse } from "../../src/index.js";
-import type { Plugin } from "../../src/index.js";
 import { githubFileReading } from "../../src/syntax/parse.js";
 import { githubTableDefinitions } from "../../src/syntax/github-definitions.js";
+import { atPlugin, emptySyntax } from "../support/syntax-plugins.js";
 
 // `parse` leaves out the extensions and passes for front matter, dollar math,
 // code spans and GitHub's table definitions when the source lacks what they
@@ -13,7 +11,6 @@ import { githubTableDefinitions } from "../../src/syntax/github-definitions.js";
 // full path, so its reading is what the shortcuts have to keep.
 
 const dialects = ["commonmark", "github", "obsidian", "forgejo", "gitea", "vitepress"] as const;
-const emptySyntax: Plugin = { name: "empty-syntax", syntax: { micromark: {}, mdast: {} } };
 
 /** Sources just inside and just outside each trigger. */
 const boundaries = [
@@ -83,46 +80,7 @@ describe("parse shortcuts", () => {
   it("reads math that a plugin makes without a dollar", () => {
     // A plugin's nodes need not follow the built-in triggers: GitHub's file
     // reading without math is still made for a source without a `$`.
-    const atMath: Construct = {
-      name: "atMath",
-      tokenize(effects, ok, nok) {
-        let size = 0;
-        const inside: State = (code) => {
-          if (code === 64) {
-            if (!size) return nok(code);
-            effects.consume(code);
-            effects.exit("atMath" as never);
-            return ok;
-          }
-          if (code === null || code < 0) return nok(code);
-          size++;
-          effects.consume(code);
-          return inside;
-        };
-        return (code) => {
-          effects.enter("atMath" as never);
-          effects.consume(code);
-          return inside;
-        };
-      },
-    };
-    const atMathTree: MdastExtension = {
-      enter: {
-        atMath(token) {
-          const value = this.sliceSerialize(token).slice(1, -1);
-          this.enter({ type: "inlineMath", value } as never, token);
-        },
-      },
-      exit: {
-        atMath(token) {
-          this.exit(token);
-        },
-      },
-    };
-    const plugin: Plugin = {
-      name: "at-math",
-      syntax: { micromark: { text: { 64: atMath } }, mdast: atMathTree },
-    };
+    const plugin = atPlugin("atMath", (value) => ({ type: "inlineMath", value }));
     const { tree } = parse("a @x@ b\n", "github", "document.md", [plugin]);
     expect(JSON.stringify(tree)).toContain('"inlineMath"');
     expect(githubFileReading(tree)).not.toBe(tree);

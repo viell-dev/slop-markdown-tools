@@ -1,4 +1,3 @@
-import type { Extension as MdastExtension } from "mdast-util-from-markdown";
 import type { Construct, State } from "micromark-util-types";
 import type { Heading } from "mdast";
 import { describe, expect, it } from "vitest";
@@ -9,52 +8,11 @@ import { walk } from "../../src/syntax/walk.js";
 import { forgeAnchors, githubAnchors, obsidianAnchors } from "../../src/workspace/anchors.js";
 import { githubHeadingLimit } from "../../src/workspace/github-heading-source.js";
 import { htmlText, htmlTokens, htmlView, htmlViewText } from "../../src/workspace/html.js";
+import { atPlugin, emptySyntax } from "../support/syntax-plugins.js";
 
 // Headings and blocks without raw HTML skip HTML serialization, and a source
 // without `<` or `^` skips the scans that look for HTML or block identifiers,
 // unless a plugin supplies syntax. An empty syntax plugin takes the full path.
-
-const emptySyntax: Plugin = { name: "empty-syntax", syntax: { micromark: {}, mdast: {} } };
-
-/** A plugin whose `@…@` in text becomes a node that `node` makes of what is between. */
-function atPlugin(name: string, node: (inner: string) => object): Plugin {
-  const construct: Construct = {
-    name,
-    tokenize(effects, ok, nok) {
-      let size = 0;
-      const inside: State = (code) => {
-        if (code === 64) {
-          if (!size) return nok(code);
-          effects.consume(code);
-          effects.exit(name as never);
-          return ok;
-        }
-        if (code === null || code < 0) return nok(code);
-        size++;
-        effects.consume(code);
-        return inside;
-      };
-      return (code) => {
-        effects.enter(name as never);
-        effects.consume(code);
-        return inside;
-      };
-    },
-  };
-  const tree: MdastExtension = {
-    enter: {
-      [name](token) {
-        this.enter(node(this.sliceSerialize(token).slice(1, -1)) as never, token);
-      },
-    },
-    exit: {
-      [name](token) {
-        this.exit(token);
-      },
-    },
-  };
-  return { name, syntax: { micromark: { text: { 64: construct } }, mdast: tree } };
-}
 
 const headingSources = [
   "# Fish & chips\n",
