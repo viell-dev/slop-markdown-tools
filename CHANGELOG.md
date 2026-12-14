@@ -38,7 +38,7 @@ on another drive. Existing configurations need no upgrade steps.
   configuration on another drive than its `destination`, as for unrelated
   folders, instead of carrying them over as globs that never match
   ([#1057](https://github.com/viell-dev/slop-markdown-tools/pull/1057)).
-- `loadCompetitorConfig` leaves out the `globs` of a markdownlint-cli2
+- `loadCompetitorConfig` leaves out the positive `globs` of a markdownlint-cli2
   configuration in a folder unrelated to its `destination`, such as one on
   another drive, as it reports, instead of ignoring every document
   ([#1062](https://github.com/viell-dev/slop-markdown-tools/pull/1062)).
