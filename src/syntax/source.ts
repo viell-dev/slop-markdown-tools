@@ -128,7 +128,7 @@ export function mergeRanges(ranges: readonly (readonly [number, number])[]): [nu
   return merged;
 }
 
-/** The zero-based index of the line holding `offset`, by the line starts that `lineStarts` returns. */
+/** The zero-based index of the line holding `offset`, by the starts that `lineStarts` returns. */
 export function lineIndex(starts: number[], offset: number): number {
   return countBelow(starts, offset + 1) - 1;
 }

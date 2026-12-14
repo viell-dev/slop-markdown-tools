@@ -562,9 +562,10 @@ function formatText(
         const starts = refused.length ? lineStarts(output) : [];
         const refusals = refused.map(({ rule, before: tried, after }) => {
           const start = tried.source === output ? divergence(tried, after, workspace) : 0;
+          const line = lineIndex(starts, start) + 1;
           return diagnostic(starts, "engine/unsafe-format", "error", {
             start,
-            message: `${rule} would change the parsed meaning at line ${lineIndex(starts, start) + 1}; none of its edits were applied.`,
+            message: `${rule} would change the parsed meaning at line ${line}; none of its edits were applied.`,
           });
         });
         return {

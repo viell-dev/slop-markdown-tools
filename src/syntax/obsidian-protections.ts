@@ -470,7 +470,10 @@ export function collectObsidianProtections(
     /** Whether a source line holds a pipe that no backslash escapes. */
     const piped = (line: string) => /(?:^|[^\\])(?:\\\\)*\|/.test(line);
     const collectStructuralBoundaries = () => {
-      /** The point after the marker that starts `list`'s first item, or after its first character. */
+      /**
+       * The point after the marker that starts `list`'s first item, or after
+       * its first character.
+       */
       const afterMarker = (list: Nodes): Point => {
         const start = list.position!.start;
         const marker = listMarker.exec(source.slice(start.offset, start.offset! + 11));
