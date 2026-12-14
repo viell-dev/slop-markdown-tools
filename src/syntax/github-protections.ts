@@ -1,7 +1,7 @@
 import type { Nodes, Parents } from "mdast";
 import type { Document } from "../core/types.js";
 import { leaves, withOffsets } from "./protection-source.js";
-import { lineEnd, lineStart, nextTabStop } from "./source.js";
+import { lineBreakMatcher, lineEnd, lineStart, nextTabStop } from "./source.js";
 
 /** GitHub's display-math paragraph can carry through a following native heading. */
 export function collectGithubMathProtections(document: Document): Set<Nodes> {
@@ -57,7 +57,7 @@ export function collectGithubMathProtections(document: Document): Set<Nodes> {
 export const tagLine =
   /^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^ \t\r\n"'=<>`]+))?)*[ \t]*\/?>|<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$/;
 /** The line break before the next line of only spaces and tabs, through that line's break. */
-const blankLine = /(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n|$)/g;
+const blankLine = /(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n|$)/;
 
 /** A container open around a paragraph, and how a later line continues it. */
 interface Open {
@@ -85,6 +85,7 @@ export function collectGithubLazyHtmlProtections(
 ): void {
   const { source, dialect, tree } = document;
   if (dialect !== "github" || !source.includes("<")) return;
+  const blankLines = new RegExp(blankLine.source, "g");
   /** The visual column of `offset` on its line, with tabs to multiples of four. */
   const columnOf = (offset: number) => {
     let column = 0;
@@ -150,8 +151,8 @@ export function collectGithubLazyHtmlProtections(
     const ended = endedBy(from, to, chain);
     if (!ended) return to;
     if (!(from >= searched[0] && from < searched[1])) {
-      blankLine.lastIndex = to;
-      const blank = blankLine.exec(source);
+      blankLines.lastIndex = to;
+      const blank = blankLines.exec(source);
       searched = [from, blank ? blank.index + blank[0].length : source.length];
     }
     // Later tag lines of one stretch usually repeat its range.
@@ -252,7 +253,7 @@ export function collectGithubDefinitionUnderlines(
   if (dialect !== "github") return;
   const adjacent = (above: Nodes | undefined, below: Nodes) =>
     above?.position !== undefined && above.position.end.line === below.position!.start.line - 1;
-  const lineBreak = /\r\n?|\n/g;
+  const lineBreak = lineBreakMatcher();
   const visit = (parent: Parents) => {
     parent.children.forEach((child, index) => {
       if ("children" in child && !leaves.has(child.type)) visit(child);

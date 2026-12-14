@@ -15,7 +15,7 @@ import { collectVitePressListProtections } from "./vitepress/lists.js";
  * Positioned source regions whose renderer readings differ from the primary tree.
  * Sets retain original nodes where possible and copies only for extended ranges.
  */
-export interface RendererProtections {
+interface RendererProtections {
   /**
    * Paragraphs, and headings underlined with `===` or `---`, whose text starts
    * with a list marker, and the text that renderers read as continuing it. In
