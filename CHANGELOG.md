@@ -13,8 +13,8 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 Start the command line faster, and parse, lint and format faster. Fix a
 `content/proper-names` failure on names in capitals, `--config ""` ignoring the
-configuration file, and patterns converted from another drive on Windows.
-Existing configurations need no upgrade steps.
+configuration file, and converted tool configurations in an unrelated folder or
+on another drive. Existing configurations need no upgrade steps.
 
 ### Changed
 
