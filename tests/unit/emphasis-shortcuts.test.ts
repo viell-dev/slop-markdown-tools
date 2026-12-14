@@ -22,16 +22,16 @@ const beyondAscii = [
   "",
   "\u0080",
   "\u0085",
-  " ",
-  "§",
-  "é",
-  "٣",
-  " ",
-  "—",
-  " ",
-  "€",
-  "　",
-  "﻿",
+  "\u00a0",
+  "\u00a7",
+  "\u00e9",
+  "\u0663",
+  "\u2003",
+  "\u2014",
+  "\u2028",
+  "\u20ac",
+  "\u3000",
+  "\ufeff",
   "\ud83d",
   "\ude00",
 ];
@@ -138,7 +138,7 @@ const sources = [
   "*a <i>b</i> c* and __d__\n",
   "*a\n<custom-tag/>\nb*\n",
   "a*b*c and __d__e\n",
-  "é*b*é and *é*\n",
+  "\u00e9*b*\u00e9 and *\u00e9*\n",
 ];
 
 function config(dialect: Dialect, enabled = rules): Config {

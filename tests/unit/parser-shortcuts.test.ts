@@ -16,8 +16,8 @@ const dialects = ["commonmark", "github", "obsidian", "forgejo", "gitea", "vitep
 const boundaries = [
   // Front matter: a first line of `---` or `+++`, after any byte order marks.
   "---\ntitle: a\n---\nbody\n",
-  "﻿---\ntitle: a\n---\nbody\n",
-  "﻿﻿+++\ntitle = 'a'\n+++\nbody\n",
+  "\ufeff---\ntitle: a\n---\nbody\n",
+  "\ufeff\ufeff+++\ntitle = 'a'\n+++\nbody\n",
   "+++\ntitle = 'a'\n+++\n",
   "---\nunclosed: a\n- item\n",
   "--\ntitle: a\n---\n",
@@ -57,7 +57,7 @@ describe("parse shortcuts", () => {
   });
 
   it("reads front matter after byte order marks", () => {
-    const { tree } = parse("﻿---\ntitle: a\n---\nbody\n", "github");
+    const { tree } = parse("\ufeff---\ntitle: a\n---\nbody\n", "github");
     expect(tree.children[0]?.type).toBe("yaml");
   });
 
