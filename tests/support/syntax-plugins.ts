@@ -13,7 +13,8 @@ export const emptySyntax: Plugin = {
 
 /**
  * A plugin whose `@…@` in text becomes the node that `node` makes of the text
- * between, positioned over the whole `@…@`.
+ * between, positioned over the whole `@…@`. `name` names its tokens, such as
+ * `atTag`, and in kebab case the plugin, such as `at-tag`.
  */
 export function atPlugin(name: string, node: (inner: string) => object): Plugin {
   const construct: Construct = {
@@ -51,5 +52,8 @@ export function atPlugin(name: string, node: (inner: string) => object): Plugin 
       },
     },
   };
-  return { name, syntax: { micromark: { text: { 64: construct } }, mdast: tree } };
+  return {
+    name: name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`),
+    syntax: { micromark: { text: { 64: construct } }, mdast: tree },
+  };
 }
