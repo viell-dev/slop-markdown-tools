@@ -45,7 +45,7 @@ export function protectedEdit(document: Document): (edit: Edit) => boolean {
   // protections on that reading too, so blocks below it see the paragraph
   // above them (issue #407). Range discovery does not request other readings.
   const plain =
-    document.dialect === "obsidian" && document.tree.children[0]?.type === ("toml" as string)
+    document.dialect === "obsidian" && document.tree.children[0]?.type === "toml"
       ? otherReading(document.tree)
       : undefined;
   if (plain) readings.push(rendererProtections({ ...document, tree: plain }));

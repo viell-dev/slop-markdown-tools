@@ -283,8 +283,7 @@ export function otherReading(tree: Root): Root | undefined {
  */
 export function belowTomlFrontMatter(tree: Root, node: Nodes): boolean {
   const [matter, block] = tree.children;
-  // The tree's types know YAML front matter only; the parser also reads TOML.
-  const end = matter?.type === ("toml" as string) ? matter.position?.end.line : undefined;
+  const end = matter?.type === "toml" ? matter.position?.end.line : undefined;
   return end !== undefined && block === node && block.position?.start.line === end + 1;
 }
 /**
@@ -487,8 +486,7 @@ export function parse(
     recordVitePress(result, projection, source);
     return remember({ source, dialect: read, path, tree: result, vitepress });
   }
-  // The tree's types know YAML front matter only; the parser also reads TOML.
-  const matter = result.children[0] as { type: string; value?: string } | undefined;
+  const matter = result.children[0];
   let plain: Root | undefined;
   if (matter?.type === "yaml" || matter?.type === "toml")
     plainReadings.set(result, () => (plain ??= tree(false)));
