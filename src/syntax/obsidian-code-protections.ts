@@ -3,7 +3,7 @@ import type { Document } from "../core/types.js";
 import type { ObsidianBlocks } from "./obsidian-protections.js";
 import type { Point, ProtectionSource } from "./protection-source.js";
 import { codeFence } from "./fences.js";
-import { lineBreak, lineEnd } from "./source.js";
+import { escaped, lineBreak, lineEnd } from "./source.js";
 
 /** Container termination and rejected tilde-fence openers can shift every later pairing. */
 export function collectContainerFences(
@@ -230,9 +230,7 @@ function backtickRuns(source: string, start: number, end: number): Run[] {
     const at = start + found;
     let after = at;
     while (after < end && source[after] === "`") after++;
-    let slashes = 0;
-    while (source[at - 1 - slashes] === "\\") slashes++;
-    const from = slashes % 2 === 0 ? at : at + 1;
+    const from = escaped(source, at) ? at + 1 : at;
     if (after > from) runs.push([from, after - from]);
     found = text.indexOf("`", after - start);
   }

@@ -5,7 +5,15 @@ import { labelEnd } from "./parse.js";
 import { leaves } from "./protection-source.js";
 import type { Point, ProtectionSource } from "./protection-source.js";
 import { listMarker } from "./list-protections.js";
-import { lineBreak, lineEnd, lineStart, lineStarts } from "./source.js";
+import {
+  breakLength,
+  escaped,
+  lineBreak,
+  lineEnd,
+  lineStart,
+  lineStarts,
+  trimBlankEnd,
+} from "./source.js";
 
 /** Reading-view HTML continuation, including raw physical root rows. */
 export function collectBlockHtml(
@@ -80,7 +88,7 @@ export function collectBlockHtml(
         // that span is covered once, including gaps with no leaf at all.
         let end = leaf.position.end;
         for (let cursor = lineEnd(source, end.offset!); cursor < source.length;) {
-          const from = cursor + (source.startsWith("\r\n", cursor) ? 2 : 1);
+          const from = cursor + breakLength(source, cursor);
           cursor = lineEnd(source, from);
           if (cursor === from) break;
           end = { offset: cursor, line: end.line + 1, column: cursor - from + 1 };
@@ -184,9 +192,7 @@ export function collectCommentProtections(
     const offsets: number[] = [];
     for (const match of source.slice(start, end).matchAll(/<!--/g)) {
       const at = start + match.index;
-      let slashes = 0;
-      while (source[at - slashes - 1] === "\\") slashes++;
-      if (slashes % 2 === 0) offsets.push(at);
+      if (!escaped(source, at)) offsets.push(at);
     }
     return offsets;
   };
@@ -223,12 +229,11 @@ export function collectCommentProtections(
         // (#963). Keep its adjacent separator, without freezing later text.
         const start = region.position!.end;
         const offset = start.offset!;
-        const length = source.startsWith("\r\n", offset) ? 2 : 1;
         boundaryText.add(
           positions.stretch(closing, start, {
             line: start.line + 1,
             column: 1,
-            offset: offset + length,
+            offset: offset + breakLength(source, offset),
           }),
         );
       }
@@ -326,8 +331,7 @@ export function collectHtmlListMarkers(
         1;
       const column = content !== undefined ? columnAt(content) : least;
       // From the end of the list: a blank line there would end it.
-      let at = list.position.end.offset!;
-      while (source[at - 1] === " " || source[at - 1] === "\t") at--;
+      const at = trimBlankEnd(source, list.position.end.offset!);
       itemHtml.add(stretch(child, { ...list.position.end, offset: at }));
       // A comment closing after a marker on a later line makes Reading
       // view retain the preceding list's original indentation (#492).
@@ -454,7 +458,7 @@ function obsidianHtmlEnd(
   } else if (block && rootEnd === undefined) {
     let cursor = reading;
     while (cursor < source.length) {
-      cursor += source.startsWith("\r\n", cursor) ? 2 : 1;
+      cursor += breakLength(source, cursor);
       const end = lineEnd(source, cursor);
       const line = source.slice(cursor, end);
       // Obsidian keeps whitespace-only lines as HTML source (#358), but a

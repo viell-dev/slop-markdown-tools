@@ -1,6 +1,7 @@
 import type { Document, Edit } from "./types.js";
 import { otherReading, range, unclosedFrontMatter } from "../syntax/parse.js";
 import { rendererProtections } from "../syntax/renderer-protections.js";
+import { beforeBreak, trimBlankEnd } from "../syntax/source.js";
 import { githubHeadingLimit } from "../workspace/github-heading-source.js";
 
 /**
@@ -75,8 +76,7 @@ export function protectedEdit(document: Document): (edit: Edit) => boolean {
   const boundaryMargins: [number, number][] = [];
   const quoteMarkers: [number, number][] = [];
   for (const start of [...boundaryStarts].sort((a, b) => a - b)) {
-    let left = start;
-    while (left > 0 && (source[left - 1] === " " || source[left - 1] === "\t")) left--;
+    const left = trimBlankEnd(source, start);
     boundaryMargins.push([left, start]);
     if (source[left - 1] === ">") {
       let first = left - 1;
@@ -84,10 +84,7 @@ export function protectedEdit(document: Document): (edit: Edit) => boolean {
       if (first === 0 || source[first - 1] === "\r" || source[first - 1] === "\n") {
         // Keep physical quote-only markers, with their preceding line break,
         // while leaving trailing horizontal cleanup eligible (#590).
-        let before = first;
-        if (source[before - 1] === "\n") before--;
-        if (source[before - 1] === "\r") before--;
-        quoteMarkers.push([before, left]);
+        quoteMarkers.push([beforeBreak(source, first), left]);
       }
     }
   }

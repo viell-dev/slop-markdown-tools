@@ -42,6 +42,29 @@ export function lineBounds(source: string, start: number, end: number): [number,
   return [lineStart(source, start), lineEnd(source, end)];
 }
 
+/** The length of the line ending at `at`: two for CRLF, otherwise one. */
+export function breakLength(source: string, at: number): number {
+  return source.startsWith("\r\n", at) ? 2 : 1;
+}
+
+/** `at`, moved back over the line ending that directly precedes it, if there is one. */
+export function beforeBreak(source: string, at: number): number {
+  if (source[at - 1] === "\n") at--;
+  if (source[at - 1] === "\r") at--;
+  return at;
+}
+
+/** `end`, moved back over the spaces and tabs that directly precede it. */
+export function trimBlankEnd(source: string, end: number): number {
+  while (source[end - 1] === " " || source[end - 1] === "\t") end--;
+  return end;
+}
+
+/** The column after a tab at `column`: the next multiple of four. */
+export function nextTabStop(column: number): number {
+  return column + 4 - (column % 4);
+}
+
 /** Whether the character at `index` is escaped by an odd number of backslashes before it. */
 function escaped(source: string, index: number): boolean {
   let count = 0;

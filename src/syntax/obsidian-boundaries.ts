@@ -1,6 +1,6 @@
 import type { Nodes, Root } from "mdast";
 import type { Document, Edit } from "../core/types.js";
-import { lineStarts } from "./source.js";
+import { lineStarts, nextTabStop } from "./source.js";
 import { walk } from "./walk.js";
 import { startsWithMarker } from "./parse.js";
 import { rendererProtections } from "./renderer-protections.js";
@@ -78,7 +78,7 @@ function boundaries(document: Document): Range[] {
   const leading = (value: string) => /^[ \t>]*/.exec(value)![0];
   const column = (value: string) => {
     let result = 0;
-    for (const char of value) result = char === "\t" ? result + 4 - (result % 4) : result + 1;
+    for (const char of value) result = char === "\t" ? nextTabStop(result) : result + 1;
     return result;
   };
   // Literal code interiors are not Markdown boundary candidates.

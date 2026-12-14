@@ -4,7 +4,7 @@ import type { ProtectionSource } from "./protection-source.js";
 import { leaves } from "./protection-source.js";
 import { interruptingHtml } from "./obsidian-html-protections.js";
 import { forgeFrontMatterEnd } from "./forge-front-matter.js";
-import { escaped } from "./source.js";
+import { beforeBreak, breakLength, escaped, nextTabStop } from "./source.js";
 
 interface Container {
   quotes: number;
@@ -24,7 +24,7 @@ function withoutQuotes(line: string, quotes: number): string {
 
 function columns(text: string): number {
   let column = 0;
-  for (const character of text) column += character === "\t" ? 4 - (column % 4) : 1;
+  for (const character of text) column = character === "\t" ? nextTabStop(column) : column + 1;
   return column;
 }
 
@@ -103,7 +103,7 @@ export function collectForgeProtections(
         // item or quote, which GFM ends the container at (#770).
         let until = end;
         for (let after = end; after < source.length;) {
-          const from = after + (source.startsWith("\r\n", after) ? 2 : 1);
+          const from = after + breakLength(source, after);
           if (from >= source.length) break;
           const to = lineAround(from)[1];
           const row = content(source.slice(from, to), container);
@@ -129,10 +129,7 @@ export function collectForgeProtections(
           if (cells(header).length !== delimiters.length) continue;
           // Protect the boundary too: joining the introduction to the header
           // destroys the native table (#663). Earlier prose remains editable.
-          let before = headerFrom;
-          if (source[before - 1] === "\n") before--;
-          if (source[before - 1] === "\r") before--;
-          boundaryText.add(region(node, before, end));
+          boundaryText.add(region(node, beforeBreak(source, headerFrom), end));
           break;
         }
         const links = (inline: Nodes) => {
@@ -152,7 +149,7 @@ export function collectForgeProtections(
             ) {
               let before = b;
               while (before > a && source[before - 1] === "\\") before--;
-              boundaryText.add(region(inline, before, b + (source.startsWith("\r\n", b) ? 2 : 1)));
+              boundaryText.add(region(inline, before, b + breakLength(source, b)));
             }
           }
           if ("children" in inline) for (const child of inline.children) links(child);

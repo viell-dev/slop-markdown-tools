@@ -1,5 +1,5 @@
 import type { Heading, Nodes } from "mdast";
-import { lineBounds, lineBreakMatcher, lineStart as startOfLine } from "./source.js";
+import { lineBounds, lineBreakMatcher, lineStart as startOfLine, nextTabStop } from "./source.js";
 export type ProtectionSource = ReturnType<typeof protectionSource>;
 /** A place in the source, as a node's position gives it. */
 export type Point = NonNullable<Nodes["position"]>["start"];
@@ -13,7 +13,7 @@ export function protectionSource(source: string) {
     for (let at = startOfLine(source, offset); at < source.length; at++) {
       const character = source[at];
       if (at >= offset && character !== " " && character !== "\t") break;
-      column = character === "\t" ? column + 4 - (column % 4) : column + 1;
+      column = character === "\t" ? nextTabStop(column) : column + 1;
     }
     return column;
   };

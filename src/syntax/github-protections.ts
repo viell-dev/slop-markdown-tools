@@ -1,7 +1,7 @@
 import type { Nodes, Parents } from "mdast";
 import type { Document } from "../core/types.js";
 import { leaves } from "./protection-source.js";
-import { lineEnd, lineStart } from "./source.js";
+import { lineEnd, lineStart, nextTabStop } from "./source.js";
 
 /** GitHub's display-math paragraph can carry through a following native heading. */
 export function collectGithubMathProtections(document: Document): Set<Nodes> {
@@ -89,7 +89,7 @@ export function collectGithubLazyHtmlProtections(
   const columnOf = (offset: number) => {
     let column = 0;
     for (let at = lineStart(source, offset); at < offset; at++)
-      column = source[at] === "\t" ? column + 4 - (column % 4) : column + 1;
+      column = source[at] === "\t" ? nextTabStop(column) : column + 1;
     return column;
   };
   /**
@@ -100,7 +100,7 @@ export function collectGithubLazyHtmlProtections(
     let at = from;
     let column = 0;
     const advance = () => {
-      column = source[at] === "\t" ? column + 4 - (column % 4) : column + 1;
+      column = source[at] === "\t" ? nextTabStop(column) : column + 1;
       at++;
     };
     for (const open of chain) {
@@ -119,7 +119,7 @@ export function collectGithubLazyHtmlProtections(
         let indent = matchedColumn;
         let text = matchedAt;
         while (text < to && (source[text] === " " || source[text] === "\t")) {
-          indent = source[text] === "\t" ? indent + 4 - (indent % 4) : indent + 1;
+          indent = source[text] === "\t" ? nextTabStop(indent) : indent + 1;
           text++;
         }
         return indent - matchedColumn <= 3 && tagLine.test(source.slice(text, to))

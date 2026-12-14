@@ -1,4 +1,4 @@
-import { lineEnd } from "./source.js";
+import { breakLength, lineEnd } from "./source.js";
 
 /** Mirror isYAMLSeparator, including its extra byte step after a Unicode space. */
 function yamlSeparator(line: string): boolean {
@@ -30,7 +30,7 @@ export function forgeFrontMatterEnd(source: string): number | undefined {
   const firstEnd = lineEnd(source, 0);
   if (!yamlSeparator(source.slice(0, firstEnd))) return undefined;
   for (let end = firstEnd; end < source.length;) {
-    const start = end + (source.startsWith("\r\n", end) ? 2 : 1);
+    const start = end + breakLength(source, end);
     end = lineEnd(source, start);
     if (yamlSeparator(source.slice(start, end))) return end;
   }
