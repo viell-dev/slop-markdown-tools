@@ -9,7 +9,12 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.9.2 - 2026-12-14
+
+Start the command line faster, and parse, lint and format faster. Fix a
+`content/proper-names` failure on names in capitals, `--config ""` ignoring the
+configuration file, and converted tool configurations in an unrelated folder or
+on another drive. Existing configurations need no upgrade steps.
 
 ### Changed
 
@@ -33,7 +38,7 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   configuration on another drive than its `destination`, as for unrelated
   folders, instead of carrying them over as globs that never match
   ([#1057](https://github.com/viell-dev/slop-markdown-tools/pull/1057)).
-- `loadCompetitorConfig` leaves out the `globs` of a markdownlint-cli2
+- `loadCompetitorConfig` leaves out the positive `globs` of a markdownlint-cli2
   configuration in a folder unrelated to its `destination`, such as one on
   another drive, as it reports, instead of ignoring every document
   ([#1062](https://github.com/viell-dev/slop-markdown-tools/pull/1062)).
