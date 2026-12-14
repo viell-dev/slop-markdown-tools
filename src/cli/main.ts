@@ -3,30 +3,13 @@ import { Command, CommanderError, InvalidArgumentError, Option } from "commander
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { lint, ruleRegistry } from "../core/engine.js";
-import { formatWithCode } from "../code/format.js";
-import { loadCompetitorConfig } from "../config/competitors.js";
 import type { ConversionReport } from "../config/convert.js";
-import { prepare } from "../core/rule-registry.js";
-import { loadConfig, loadConfigWithoutFile, searchConfig, configFiles } from "../config/load.js";
-import { adjust, listed, presetNames, ruleChange, type RuleChange } from "./settings.js";
-import { aliasesOf, dialectAliases, dialects, resolveConfig } from "../config/resolve.js";
-import { isIgnoredInput, OutsideWorkspace, skippedMessage } from "../workspace/files.js";
-import { replacementFailure, replacementProblem, writeFormatted } from "../workspace/writes.js";
-import {
-  assumedDialect,
-  checkRoot,
-  discoverFrom,
-  type WorkspaceDiscovery,
-} from "../workspace/discovery.js";
-import { enclosingVault } from "../workspace/vault.js";
-import { exists, refusal, refusalText } from "../workspace/access.js";
-import { decodeText, NotUtf8Error } from "../workspace/encoding.js";
-import { auditReachability } from "../audit/reachability.js";
+import { aliasesOf, dialectAliases, dialects } from "../config/dialects.js";
+import type { WorkspaceDiscovery } from "../workspace/discovery.js";
+import { listed, presetNames, ruleChange, type RuleChange } from "./flags.js";
 import { errorMessage } from "../workspace/errors.js";
 import { pathWithin, posixPath } from "../workspace/paths.js";
 import { realOrSelf, realPathFor } from "../workspace/real-paths.js";
-import { unifiedDiff } from "./diff.js";
 import type { Config, Diagnostic, DialectName, Plugin } from "../core/types.js";
 
 interface Flags {
@@ -62,6 +45,9 @@ for (const stream of [process.stdout, process.stderr])
     if (error.code !== "EPIPE") throw error;
     stream.write = () => true;
   });
+// Keep command dependencies in the actions and their helpers. The startup
+// prototype cut help and version from about 890 ms to 130 ms by skipping those
+// modules. Revisit this boundary if help needs data from a command at runtime.
 // Subcommands inherit these settings, so they come before the commands.
 const program = new Command()
   .name("mdrefine")
@@ -197,6 +183,7 @@ function nestedFlags<T extends Flags>(command: Command): T {
 }
 /** The text on stdin, which must be UTF-8. */
 async function readStdin(): Promise<string> {
+  const { decodeText, NotUtf8Error } = await import("../workspace/encoding.js");
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
   try {
@@ -242,6 +229,11 @@ async function workspace(flags: Flags) {
     throw new Error(
       `--config reads JSON, JSONC, or JavaScript, not YAML: ${flags.config} (pipe a YAML configuration to --config-stdin)`,
     );
+  const [{ checkRoot }, { loadConfig, loadConfigWithoutFile }, { adjust }] = await Promise.all([
+    import("../workspace/discovery.js"),
+    import("../config/load.js"),
+    import("./settings.js"),
+  ]);
   // Without this check the first thing to fail would be the search for a
   // configuration file in the root, with a message about a file the user never named.
   if (flags.root !== undefined) await checkRoot(flags.root);
@@ -310,8 +302,9 @@ let configuration: { config: Config; plugins: Plugin[]; name?: string } | undefi
  * prepared. The configuration is prepared again, as a whole and with each
  * override applied, to find the same message.
  */
-function configurationFault(error: unknown): boolean {
+async function configurationFault(error: unknown): Promise<boolean> {
   if (!configuration?.name || !(error instanceof Error)) return false;
+  const { prepare, ruleRegistry } = await import("../core/rule-registry.js");
   const { config, plugins } = configuration;
   // A plugin's own invalid rule is the plugin's problem, which its message names.
   try {
@@ -447,6 +440,11 @@ async function processDocuments(
   compatibility: ConversionReport["compatibility"] | undefined,
   { stdin, check }: { stdin: boolean; check: Flags["check"] },
 ) {
+  const [{ refusal, refusalText }, { NotUtf8Error }, processor] = await Promise.all([
+    import("../workspace/access.js"),
+    import("../workspace/encoding.js"),
+    mode === "lint" ? import("../core/engine.js") : import("../code/format.js"),
+  ]);
   const compatibilityWarnings = new Set<string>();
   const reports: Report[] = [];
   const changes: Change[] = [];
@@ -488,9 +486,10 @@ async function processDocuments(
       });
       continue;
     }
-    if (mode === "lint") reports.push({ path: name, diagnostics: lint(source, options) });
+    if ("lint" in processor)
+      reports.push({ path: name, diagnostics: processor.lint(source, options) });
     else {
-      const result = await formatWithCode(source, { ...options, cwd: discovery.root });
+      const result = await processor.formatWithCode(source, { ...options, cwd: discovery.root });
       reports.push({
         path: name,
         changed: result.changed,
@@ -508,6 +507,8 @@ async function processDocuments(
  * could not be written; returns the documents written and those not written.
  */
 async function writeChanges(root: string, changes: readonly Change[], reports: readonly Report[]) {
+  const { replacementFailure, replacementProblem, writeFormatted } =
+    await import("../workspace/writes.js");
   // Changed files that could not be written, each reported for its file.
   const unwritten: string[] = [];
   const refuse = (file: string, message: string) => {
@@ -566,6 +567,7 @@ async function printTextReport({
   unwritten: number;
   counts: DiagnosticCounts;
 }) {
+  const { isIgnoredInput, skippedMessage } = await import("../workspace/files.js");
   // Text names documents from the current directory, as Prettier does, so
   // that a terminal or an editor opens them from where the command ran.
   const here = await realOrSelf(process.cwd());
@@ -579,21 +581,29 @@ async function printTextReport({
   // that an editor that replaces its text with the output loses nothing.
   if (stdin && mode === "format" && !flags.check && !flags.diff)
     process.stdout.write(reports[0]?.output ?? stdinSource ?? "");
-  else if (showsDiff)
-    for (const change of changes)
+  else if (showsDiff && changes.length) {
+    const { unifiedDiff } = await import("./diff.js");
+    for (const change of changes) {
+      const displayPath = shown(change.file);
       process.stdout.write(
-        unifiedDiff(
-          `a/${shown(change.file)}`,
-          `b/${shown(change.file)}`,
-          change.before,
-          change.after,
-        ),
+        unifiedDiff(`a/${displayPath}`, `b/${displayPath}`, change.before, change.after),
       );
-  for (const report of reports)
-    for (const item of report.diagnostics)
-      process.stderr.write(
-        `${shown(report.path)}:${item.line}:${item.column}: ${item.severity} ${item.rule}: ${item.message}\n`,
-      );
+    }
+  }
+  // Display paths and writes per diagnostic accounted for about 5% of a
+  // 500-file lint profile. Revisit batching if diagnostics become streamed.
+  for (const report of reports) {
+    if (!report.diagnostics.length) continue;
+    const displayPath = shown(report.path);
+    process.stderr.write(
+      report.diagnostics
+        .map(
+          (item) =>
+            `${displayPath}:${item.line}:${item.column}: ${item.severity} ${item.rule}: ${item.message}\n`,
+        )
+        .join(""),
+    );
+  }
   // The files to fix when a check fails, as Prettier's --check lists them.
   if (mode === "format" && flags.check && !flags.diff && !stdin)
     for (const change of changes) process.stderr.write(`${shown(change.file)}\n`);
@@ -656,6 +666,10 @@ async function run(mode: RunMode, supplied: string[], flags: Flags) {
   // path selects the whole workspace; stdin is the only document then. Ignore
   // rules apply to the path that `--stdin-filepath` names, as to a named file,
   // and not to the default name.
+  const [{ discoverFrom }, { OutsideWorkspace }] = await Promise.all([
+    import("../workspace/discovery.js"),
+    import("../workspace/files.js"),
+  ]);
   const discovery = await discoverFrom(
     {
       root,
@@ -691,9 +705,10 @@ async function run(mode: RunMode, supplied: string[], flags: Flags) {
   const failed =
     unread.length > 0 ||
     reports.some((report) => report.diagnostics.some((item) => failures.has(item.rule)));
-  const { written, unwritten } = flags.write
-    ? await writeChanges(discovery.root, changes, reports)
-    : { written: [], unwritten: [] };
+  const { written, unwritten } =
+    flags.write && changes.length
+      ? await writeChanges(discovery.root, changes, reports)
+      : { written: [], unwritten: [] };
   const showsDiff = mode === "format" && !flags.write && (!flags.check || !!flags.diff);
   // As in ESLint, --quiet leaves warnings out of the report and of what counts them.
   if (flags.quiet)
@@ -797,7 +812,10 @@ Example: mdrefine audit reachability --entry README.md --entry docs/index.md --j
   )
   .action(async (_flags: unknown, command: Command) => {
     const flags = nestedFlags<Flags & { entry: string[] }>(command);
-    const { root, config, plugins } = await workspace(flags);
+    const [{ root, config, plugins }, { auditReachability }] = await Promise.all([
+      workspace(flags),
+      import("../audit/reachability.js"),
+    ]);
     const report = await auditReachability({
       root,
       entries: flags.entry,
@@ -843,7 +861,17 @@ workspaceOptions(
     .argument("<file>", "The document, which need not exist"),
 ).action(async (file: string, _flags: unknown, command: Command) => {
   const flags = nestedFlags(command);
-  const { root, config, plugins, conversion, commandLine, file: source } = await workspace(flags);
+  const [
+    { root, config, plugins, conversion, commandLine, file: source },
+    { prepare },
+    { assumedDialect },
+    { enclosingVault },
+  ] = await Promise.all([
+    workspace(flags),
+    import("../core/rule-registry.js"),
+    import("../workspace/discovery.js"),
+    import("../workspace/vault.js"),
+  ]);
   const name = await workspacePath(root, file);
   if (name === undefined) throw outsideWorkspace(file, root);
   // The search for the document's vault starts from the root's real path too.
@@ -899,6 +927,19 @@ configCommand
         `config convert does not take ${misplaced.join(", ")}: it reads only markdownlint and Prettier configurations. The options that choose or change the configuration belong to config explain.`,
       );
     const flags = command.optsWithGlobals<Flags>();
+    const [
+      { checkRoot },
+      { searchConfig, configFiles },
+      { exists },
+      { loadCompetitorConfig },
+      { resolveConfig },
+    ] = await Promise.all([
+      import("../workspace/discovery.js"),
+      import("../config/load.js"),
+      import("../workspace/access.js"),
+      import("../config/competitors.js"),
+      import("../config/resolve.js"),
+    ]);
     if (flags.root !== undefined) await checkRoot(flags.root);
     const start = path.resolve(flags.root ?? ".");
     const search = await searchConfig(start);
@@ -952,6 +993,11 @@ program
   .option("--root <directory>", "Directory to search for configuration")
   .option("--json", "Print the list as JSON")
   .action(async (flags: Flags) => {
+    const [{ checkRoot }, { loadConfig }, { ruleRegistry }] = await Promise.all([
+      import("../workspace/discovery.js"),
+      import("../config/load.js"),
+      import("../core/rule-registry.js"),
+    ]);
     if (flags.root !== undefined) await checkRoot(flags.root);
     const loaded = await loadConfig(
       path.resolve(flags.root ?? "."),
@@ -1083,7 +1129,9 @@ try {
       process.stderr.write("mdrefine: audit needs a command: reachability\n");
   } else {
     // A rule setting that cannot be used is found while a document is processed.
-    const where = configurationFault(error) ? `Invalid configuration ${configuration!.name}: ` : "";
+    const where = (await configurationFault(error))
+      ? `Invalid configuration ${configuration!.name}: `
+      : "";
     process.stderr.write(`mdrefine: ${where}${errorMessage(error)}\n`);
     process.exitCode = 2;
   }
