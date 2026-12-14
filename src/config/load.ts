@@ -15,7 +15,6 @@ import { isVault } from "../workspace/vault.js";
 import { splitByteOrderMark } from "../syntax/parse.js";
 import { lineBreaks } from "../syntax/source.js";
 
-import { loadCompetitorConfig } from "./competitors.js";
 import type { CompetitorCompatibility, ConversionReport } from "./convert.js";
 
 /** A loaded configuration, its workspace, plugins, and optional conversion provenance. */
@@ -187,6 +186,7 @@ export async function loadConfig(
   if (workspaceRoot !== undefined) fallbackRoot = path.resolve(workspaceRoot);
 
   if (!file && competitorFallback) {
+    const { loadCompetitorConfig } = await import("./competitors.js");
     const conversion = await loadCompetitorConfig(directories, false, fallbackRoot, true);
     // Files that were found but could not be used contribute nothing, and the defaults apply.
     if (conversion && !conversion.sources.length)
