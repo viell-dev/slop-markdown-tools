@@ -5,6 +5,15 @@ export type ProtectionSource = ReturnType<typeof protectionSource>;
 export type Point = NonNullable<Nodes["position"]>["start"];
 export const leaves = new Set<Nodes["type"]>(["paragraph", "heading", "table", "code", "html"]);
 
+/** Whether a primary heading has a physical underline after its inline title. */
+export function isSetextHeading(node: Nodes): node is Heading {
+  return (
+    node.type === "heading" &&
+    node.position !== undefined &&
+    node.position.end.line > (node.children.at(-1)?.position?.end.line ?? node.position.start.line)
+  );
+}
+
 /**
  * A copy of `node` whose position runs from offset `start` to offset `end`,
  * with new point objects that keep the lines and columns of `node`'s own.
@@ -32,11 +41,6 @@ export function protectionSource(source: string) {
     }
     return column;
   };
-  /** Whether a primary heading has a physical underline after its inline title. */
-  const isSetextHeading = (node: Nodes): node is Heading =>
-    node.type === "heading" &&
-    node.position !== undefined &&
-    node.position.end.line > (node.children.at(-1)?.position?.end.line ?? node.position.start.line);
   /** Where a paragraph's or an underlined heading's text starts. */
   const textStart = (node: Nodes): number | undefined => {
     const start = node.position?.start.offset;

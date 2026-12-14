@@ -4,7 +4,7 @@ import type { ProtectionSource } from "./protection-source.js";
 import { leaves, withOffsets } from "./protection-source.js";
 import { interruptingHtml } from "./obsidian-html-protections.js";
 import { forgeFrontMatterEnd } from "./forge-front-matter.js";
-import { beforeBreak, breakLength, escaped, nextTabStop } from "./source.js";
+import { beforeBreak, breakLength, columnWidth, escaped } from "./source.js";
 
 interface Container {
   quotes: number;
@@ -22,16 +22,10 @@ function withoutQuotes(line: string, quotes: number): string {
   return line.slice(at);
 }
 
-function columns(text: string): number {
-  let column = 0;
-  for (const character of text) column = character === "\t" ? nextTabStop(column) : column + 1;
-  return column;
-}
-
 function content(line: string, container: Container): { text: string; indent: number } {
   const value = withoutQuotes(line, container.quotes);
   const margin = /^[ \t]*/.exec(value)![0];
-  return { text: value.slice(margin.length), indent: columns(margin) - container.indent };
+  return { text: value.slice(margin.length), indent: columnWidth(margin) - container.indent };
 }
 
 /** Goldmark collects paragraph lines before transforming them into a table (#661). */
@@ -157,7 +151,7 @@ export function collectForgeProtections(
           if (first !== undefined)
             nested = {
               quotes: container.quotes,
-              indent: columns(
+              indent: columnWidth(
                 withoutQuotes(source.slice(lineStart(first), first), container.quotes),
               ),
             };

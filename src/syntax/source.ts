@@ -1,3 +1,5 @@
+import type { Edit } from "../core/types.js";
+
 /** Any CommonMark line ending, including a lone carriage return. */
 export const lineBreak = /\r\n|\r|\n/;
 /** A split pattern that also keeps the line ending between content pieces. */
@@ -63,6 +65,33 @@ export function trimBlankEnd(source: string, end: number): number {
 /** The column after a tab at `column`: the next multiple of four. */
 export function nextTabStop(column: number): number {
   return column + 4 - (column % 4);
+}
+
+/** The columns that `text` takes from the start of a line, with tabs to multiples of four. */
+export function columnWidth(text: string): number {
+  let column = 0;
+  for (const character of text) column = character === "\t" ? nextTabStop(column) : column + 1;
+  return column;
+}
+
+/**
+ * The part of `source` that `edit` actually changes, without the text that its
+ * replacement keeps at either end: its offsets in `source`, and the lengths of
+ * the kept prefix and suffix. Undefined when the edit changes nothing.
+ */
+export function changedSpan(
+  source: string,
+  edit: Edit,
+): { start: number; end: number; prefix: number; suffix: number } | undefined {
+  const before = source.slice(edit.start, edit.end);
+  const after = edit.text;
+  if (before === after) return undefined;
+  const shorter = Math.min(before.length, after.length);
+  let prefix = 0;
+  while (prefix < shorter && before[prefix] === after[prefix]) prefix++;
+  let suffix = 0;
+  while (suffix < shorter - prefix && before.at(-1 - suffix) === after.at(-1 - suffix)) suffix++;
+  return { start: edit.start + prefix, end: edit.end - suffix, prefix, suffix };
 }
 
 /** Whether the character at `index` is escaped by an odd number of backslashes before it. */

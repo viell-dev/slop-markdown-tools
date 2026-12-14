@@ -1,7 +1,7 @@
 import type { Document, Edit } from "./types.js";
 import { otherReading, range, unclosedFrontMatter } from "../syntax/parse.js";
 import { rendererProtections } from "../syntax/renderer-protections.js";
-import { beforeBreak, trimBlankEnd } from "../syntax/source.js";
+import { beforeBreak, changedSpan, trimBlankEnd } from "../syntax/source.js";
 import { githubHeadingLimit } from "../workspace/github-heading-source.js";
 
 /**
@@ -173,20 +173,13 @@ export function protectedEdit(document: Document): (edit: Edit) => boolean {
     )
       return true;
     if (!within(edit.start, edit.end) && !boundaryAt(edit.end)) return false;
-    const before = source.slice(edit.start, edit.end);
-    const { text } = edit;
-    if (before === text) return false;
-    const shorter = Math.min(before.length, text.length);
-    let prefix = 0;
-    while (prefix < shorter && before[prefix] === text[prefix]) prefix++;
-    let suffix = 0;
-    while (suffix < shorter - prefix && before.at(-1 - suffix) === text.at(-1 - suffix)) suffix++;
-    const from = edit.start + prefix;
-    const to = edit.end - suffix;
+    const changed = changedSpan(source, edit);
+    if (!changed) return false;
+    const { start: from, end: to, prefix, suffix } = changed;
     if (
       boundaryAt(to) &&
-      trailingBreaks(before, prefix, before.length - suffix) !==
-        trailingBreaks(text, prefix, text.length - suffix)
+      trailingBreaks(source, from, to) !==
+        trailingBreaks(edit.text, prefix, edit.text.length - suffix)
     )
       return true;
     return within(from, to) || (from === to && boundaryAt(from));

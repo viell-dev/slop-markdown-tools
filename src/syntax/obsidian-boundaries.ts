@@ -1,9 +1,10 @@
 import type { Nodes, Root } from "mdast";
 import type { Document, Edit } from "../core/types.js";
-import { lineStarts, nextTabStop } from "./source.js";
+import { changedSpan, columnWidth, lineStarts } from "./source.js";
 import { walk } from "./walk.js";
 import { startsWithMarker } from "./parse.js";
 import { rendererProtections } from "./renderer-protections.js";
+import { isSetextHeading } from "./protection-source.js";
 
 type Range = [number, number];
 const found = new WeakMap<Root, Range[]>();
@@ -43,19 +44,19 @@ function boundaries(document: Document): Range[] {
   // whose markers were previously safe to change together (#399, #603).
   const html: Range[] = [];
   for (const node of rendererProtections(document).blockHtmlText) {
-    const from = node.position?.start.offset,
-      to = node.position?.end.offset;
+    const from = node.position?.start.offset;
+    const to = node.position?.end.offset;
     if (from !== undefined && to !== undefined) html.push([from, to]);
   }
   html.sort((a, b) => a[0] - b[0]);
   for (let index = 1; index < html.length; index++)
     html[index]![1] = Math.max(html[index]![1], html[index - 1]![1]);
   const literalHtml = (node: Nodes) => {
-    const from = node.position?.start.offset,
-      to = node.position?.end.offset;
+    const from = node.position?.start.offset;
+    const to = node.position?.end.offset;
     if (from === undefined || to === undefined) return false;
-    let low = 0,
-      high = html.length;
+    let low = 0;
+    let high = html.length;
     while (low < high) {
       const middle = (low + high) >> 1;
       if (html[middle]![0] <= from) low = middle + 1;
@@ -64,23 +65,13 @@ function boundaries(document: Document): Range[] {
     return low > 0 && html[low - 1]![1] >= to;
   };
   const rows = (from: number, to = from) => {
-    const start = starts[from - 1],
-      end = starts[to] ?? source.length;
+    const start = starts[from - 1];
+    const end = starts[to] ?? source.length;
     if (start !== undefined && start < end) ranges.push([start, end]);
   };
   const text = (node: Nodes) =>
-    !literalHtml(node) &&
-    (node.type === "paragraph" ||
-      (node.type === "heading" &&
-        node.position &&
-        node.position.end.line >
-          (node.children.at(-1)?.position?.end.line ?? node.position.start.line)));
+    !literalHtml(node) && (node.type === "paragraph" || isSetextHeading(node));
   const leading = (value: string) => /^[ \t>]*/.exec(value)![0];
-  const column = (value: string) => {
-    let result = 0;
-    for (const char of value) result = char === "\t" ? nextTabStop(result) : result + 1;
-    return result;
-  };
   // Literal code interiors are not Markdown boundary candidates.
   const code = new Uint8Array(starts.length);
   walk(document.tree, (node, _index, parent) => {
@@ -89,8 +80,8 @@ function boundaries(document: Document): Range[] {
         code[line - 1] = 1;
     if (containers.has(node.type) && "children" in node) {
       for (let index = 1; index < node.children.length; index++) {
-        const before = node.children[index - 1]!,
-          after = node.children[index]!;
+        const before = node.children[index - 1]!;
+        const after = node.children[index]!;
         if (
           !before.position ||
           !after.position ||
@@ -119,7 +110,7 @@ function boundaries(document: Document): Range[] {
     if (start === undefined) return;
     const prefix = source.slice(starts[node.position.start.line - 1], start);
     const quotes = (prefix.match(/>/g) ?? []).length;
-    const margin = column(prefix);
+    const margin = columnWidth(prefix);
     for (let line = node.position.start.line + 1; line <= node.position.end.line; line++) {
       const value = source
         .slice(starts[line - 1], starts[line] ?? source.length)
@@ -127,7 +118,7 @@ function boundaries(document: Document): Range[] {
       const lead = leading(value);
       const ordered = /^(\d{1,9})[.)][ \t]+\S/.exec(value.slice(lead.length));
       const lazyQuote = (lead.match(/>/g) ?? []).length < quotes;
-      const lazyList = parent?.type === "listItem" && column(lead) < margin;
+      const lazyList = parent?.type === "listItem" && columnWidth(lead) < margin;
       if (lazyQuote || lazyList || (ordered && Number(ordered[1]) !== 1)) rows(line - 1, line);
     }
   });
@@ -135,8 +126,8 @@ function boundaries(document: Document): Range[] {
     if (code[index]) continue;
     const value = source.slice(starts[index], starts[index + 1] ?? source.length);
     if (!value.includes("\t")) continue;
-    let at = 0,
-      container = false;
+    let at = 0;
+    let container = false;
     while (at < value.length) {
       if (value[at] === " " || value[at] === "\t") {
         if (container && value[at] === "\t") {
@@ -171,20 +162,12 @@ function boundaries(document: Document): Range[] {
 /** Only the actually changed portion counts; copied safe prefixes/suffixes remain editable. */
 export function ambiguousObsidianEdit(document: Document, rule: string, edit: Edit): boolean {
   if (document.dialect !== "obsidian" || !structural.has(rule)) return false;
-  let { start, end } = edit;
-  const before = document.source.slice(start, end),
-    after = edit.text;
-  if (before === after) return false;
-  let prefix = 0,
-    suffix = 0;
-  const shorter = Math.min(before.length, after.length);
-  while (prefix < shorter && before[prefix] === after[prefix]) prefix++;
-  while (suffix < shorter - prefix && before.at(-1 - suffix) === after.at(-1 - suffix)) suffix++;
-  start += prefix;
-  end -= suffix;
+  const changed = changedSpan(document.source, edit);
+  if (!changed) return false;
+  const { start, end } = changed;
   const ranges = boundaries(document);
-  let low = 0,
-    high = ranges.length;
+  let low = 0;
+  let high = ranges.length;
   while (low < high) {
     const middle = (low + high) >> 1;
     if (ranges[middle]![1] < start || (start !== end && ranges[middle]![1] === start))
