@@ -9,6 +9,14 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## Unreleased
+
+### Maintenance
+
+- Tidy the rule modules: one shared position check, typed list indentation
+  changes, and the heading and code span rules in their own modules
+  ([#1053](https://github.com/viell-dev/slop-markdown-tools/pull/1053)).
+
 ## 0.9.1 - 2026-12-13
 
 Update the shipped glob matcher for upstream security advisories, which
