@@ -1,6 +1,6 @@
 import type { Nodes, Root } from "mdast";
 import type { Document, Edit } from "../core/types.js";
-import { changedSpan, columnWidth, lineStarts } from "./source.js";
+import { changedSpan, columnWidth, lineStarts, mergeRanges } from "./source.js";
 import { walk } from "./walk.js";
 import { startsWithMarker } from "./parse.js";
 import { rendererProtections } from "./renderer-protections.js";
@@ -148,13 +148,7 @@ function boundaries(document: Document): Range[] {
       at += marker[0].length;
     }
   }
-  ranges.sort((a, b) => a[0] - b[0]);
-  const merged: Range[] = [];
-  for (const range of ranges) {
-    const previous = merged.at(-1);
-    if (previous && range[0] <= previous[1]) previous[1] = Math.max(previous[1], range[1]);
-    else merged.push(range);
-  }
+  const merged = mergeRanges(ranges);
   found.set(document.tree, merged);
   return merged;
 }

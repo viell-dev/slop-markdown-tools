@@ -12,7 +12,7 @@ import { otherReading, range, startsWithMarker } from "../syntax/parse.js";
 import { isComponentBlock, vitepressTokens } from "../syntax/vitepress/projection.js";
 import { endsInOpenFence, takesLines } from "./blocks.js";
 import { codeFence } from "../syntax/fences.js";
-import { countBelow, lineStarts } from "../syntax/source.js";
+import { countBelow, lineStarts, mergeRanges } from "../syntax/source.js";
 import { type Range } from "./shared.js";
 import { misreadTable } from "./protections.js";
 import { lineBounds, lineEnd, lineEnding, lineStart } from "../syntax/source.js";
@@ -519,13 +519,7 @@ const blockSpacing: Rule = {
     if (document.dialect === "obsidian") {
       for (const node of rendererProtections(document).htmlText) continued.push(range(node));
     }
-    continued.sort((a, b) => a[0] - b[0]);
-    const joined: Range[] = [];
-    for (const [start, end] of continued) {
-      const previous = joined.at(-1);
-      if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end);
-      else joined.push([start, end]);
-    }
+    const joined = mergeRanges(continued);
     const ends = joined.map(([, end]) => end);
     const continuesAt = (point: number) => {
       const next = joined[countBelow(ends, point + 1)];

@@ -114,6 +114,20 @@ function countBelow(values: number[], limit: number): number {
 }
 export { escaped, countBelow };
 
+/**
+ * The ranges sorted by start, with those that overlap or touch merged, as new
+ * arrays; `ranges` and its arrays stay as they are.
+ */
+export function mergeRanges(ranges: readonly (readonly [number, number])[]): [number, number][] {
+  const merged: [number, number][] = [];
+  for (const [start, end] of [...ranges].sort((a, b) => a[0] - b[0])) {
+    const previous = merged.at(-1);
+    if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end);
+    else merged.push([start, end]);
+  }
+  return merged;
+}
+
 /** The zero-based index of the line holding `offset`, by the line starts that `lineStarts` returns. */
 export function lineIndex(starts: number[], offset: number): number {
   return countBelow(starts, offset + 1) - 1;
