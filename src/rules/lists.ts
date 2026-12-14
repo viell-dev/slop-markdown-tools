@@ -11,7 +11,7 @@ import type {
 import type { Document, Finding, Rule } from "../core/types.js";
 import { rendererProtections } from "../syntax/renderer-protections.js";
 import { joinsTomlFrontMatter, unclosedFrontMatter } from "../syntax/parse.js";
-import { optionsSchema } from "./shared.js";
+import { located, optionsSchema } from "./shared.js";
 import { lineBreaks } from "../syntax/source.js";
 
 /**
@@ -132,6 +132,15 @@ interface Op {
 
 const tabStop = (column: number) => column + 4 - (column % 4);
 const isSpace = (character: string | undefined) => character === " " || character === "\t";
+/**
+ * Whether an item's text starts one column after its marker whatever the
+ * spacing: the item starts with indented code, which depends on the spacing,
+ * or with a blank line, which has none. Such an item keeps its spacing.
+ */
+const keepsSpacing = (item: Item) => item.blankFirst || item.spacing >= 5;
+/** The fewest columns that an item's marker can take once the list rules are done. */
+const narrowestMarker = (list: ListGroup, item: Item) =>
+  !list.node.ordered ? 1 : item.index ? 2 : item.digits.length + 1;
 /** The column reached from `column` at `from` after the characters up to `to`. */
 function columnAt(source: string, from: number, to: number, column: number): number {
   for (let at = from; at < to; at++) column = source[at] === "\t" ? tabStop(column) : column + 1;
@@ -147,8 +156,6 @@ function splitLines(source: string): Line[] {
   lines.push({ start, end: source.length });
   return lines;
 }
-const located = (node: Nodes) =>
-  node.position?.start.offset !== undefined && node.position.end.offset !== undefined;
 const isContainer = (node: Nodes): node is Container =>
   node.type === "blockquote" || node.type === "listItem" || node.type === "footnoteDefinition";
 
@@ -227,12 +234,12 @@ export function analyze(document: Document): Analysis {
         if (unit) unit.valid = false;
         continue;
       }
-      const firstLine = child.position!.start.line - 1;
-      let lastLine = child.position!.end.line - 1;
+      const firstLine = child.position.start.line - 1;
+      let lastLine = child.position.end.line - 1;
       // Defensively bound blocks by their siblings and containers, including
       // positions supplied by external mdast extensions.
       const next = children[index + 1];
-      if (next && located(next)) lastLine = Math.min(lastLine, next.position!.start.line - 2);
+      if (next && located(next)) lastLine = Math.min(lastLine, next.position.start.line - 2);
       if (parent) lastLine = Math.min(lastLine, containers.get(parent)!.last);
       if (child.type === "list") {
         let target = unit;
@@ -298,7 +305,7 @@ export function analyze(document: Document): Analysis {
         node.type !== "text" &&
         node.type !== "html");
     if (keeps)
-      for (let line = node.position!.start.line; line < node.position!.end.line; line++)
+      for (let line = node.position.start.line; line < node.position.end.line; line++)
         sensitive.add(line);
     if ("children" in node)
       for (const child of node.children as Nodes[]) collectInline(child, unit);
@@ -313,8 +320,8 @@ export function analyze(document: Document): Analysis {
       unit.valid = false;
       return undefined;
     }
-    const marker = node.position!.start.offset!;
-    const first = node.position!.start.line - 1;
+    const marker = node.position.start.offset;
+    const first = node.position.start.line - 1;
     const line = lines[first]!;
     let markerEnd = marker;
     let digits = "";
@@ -435,10 +442,7 @@ export function analyze(document: Document): Analysis {
         if (!/^[ \t]*$/.test(source.slice(start, item.marker))) return level;
         const offset = item.markerColumn - column;
         if (offset > 3) return level;
-        const content =
-          item.blankFirst || item.spacing >= 5
-            ? item.markerEndColumn + 1
-            : item.markerEndColumn + item.spacing;
+        const content = item.markerEndColumn + (keepsSpacing(item) ? 1 : item.spacing);
         item.start = start;
         item.offset = offset;
         item.width = content - column;
@@ -485,8 +489,8 @@ export function analyze(document: Document): Analysis {
     if (line === info.first) {
       const child = node.children[0];
       const end =
-        child && located(child) && child.position!.start.line - 1 === line
-          ? child.position!.start.offset!
+        child && located(child) && child.position.start.line - 1 === line
+          ? child.position.start.offset
           : lineEnd;
       return {
         ...level,
@@ -971,7 +975,7 @@ const orderedList: Rule = {
 
 /** The columns from an item's marker to its text. */
 const reachOf = (item: Item, spacing = item.spacing) =>
-  item.markerEnd - item.marker + (item.blankFirst || item.spacing >= 5 ? 1 : spacing);
+  item.markerEnd - item.marker + (keepsSpacing(item) ? 1 : spacing);
 const spaces = { type: "integer", minimum: 1, maximum: 4 };
 
 const listIndent: Rule = {
@@ -1067,7 +1071,9 @@ const listIndent: Rule = {
                   0,
                   Math.min(listInitial, (before ? (lowest.get(before) ?? 0) : Infinity) - 1),
                 );
-        const marks: Op[] = [];
+        // Each change, and whether it sets the spacing after the marker rather
+        // than the marker's indentation, which markdownlint checks apart.
+        const marks: (Op & { message: string; spacing: boolean })[] = [];
         const changes = new Map<Item, number>();
         let possible = true;
         for (const item of list.items) {
@@ -1076,9 +1082,7 @@ const listIndent: Rule = {
             break;
           }
           const offset = item.offset!;
-          // The spacing stays where the item starts with indented code, which
-          // depends on it, or with a blank line, which has none.
-          const keep = item.blankFirst || item.spacing >= 5;
+          const keep = keepsSpacing(item);
           const target = keep ? item.spacing : wanted;
           if (offset === indent && target === item.spacing) continue;
           const lineEnd = lines[item.first]!.end;
@@ -1099,6 +1103,7 @@ const listIndent: Rule = {
               message: indent
                 ? `Indent the list marker by ${count(indent)}.`
                 : "Remove the indentation before the list marker.",
+              spacing: false,
             });
           if (target !== item.spacing)
             marks.push({
@@ -1106,14 +1111,13 @@ const listIndent: Rule = {
               end: item.spaceEnd,
               text: " ".repeat(target),
               message: `Put ${count(target)} after the list marker.`,
+              spacing: true,
             });
           const change = indent - offset + (keep ? 0 : target - item.spacing);
           if (change) changes.set(item, change);
         }
         const minimum = (item: Item) =>
-          indent +
-          (!list.node.ordered ? 1 : item.index ? 2 : item.digits.length + 1) +
-          (item.blankFirst || item.spacing >= 5 ? 1 : wanted);
+          indent + narrowestMarker(list, item) + (keepsSpacing(item) ? 1 : wanted);
         const accepted =
           possible &&
           marks.length > 0 &&
@@ -1121,17 +1125,16 @@ const listIndent: Rule = {
         for (const item of list.items) {
           reach.set(item, accepted ? reachOf(item, wanted) : reachOf(item));
           const narrowest =
-            (!list.node.ordered ? 1 : item.index ? 2 : item.digits.length + 1) +
-            (item.blankFirst || item.spacing >= 5 ? 1 : accepted ? wanted : item.spacing);
+            narrowestMarker(list, item) +
+            (keepsSpacing(item) ? 1 : accepted ? wanted : item.spacing);
           lowest.set(item, (accepted ? indent : (item.offset ?? 0)) + narrowest);
         }
         if (!accepted) continue;
         const inconsistentStarts = new Set(
           list.items.filter((item) => item.offset !== first.offset).map((item) => item.start),
         );
-        for (const op of marks) {
+        for (const { spacing, ...op } of marks) {
           ops.push(op);
-          const spacing = op.message?.includes("after the list marker");
           const nestedBullet = holder && !list.node.ordered;
           const inconsistent = !spacing && inconsistentStarts.has(op.start);
           const checks = spacing
@@ -1142,7 +1145,7 @@ const listIndent: Rule = {
           const required = spacing ? ["MD030"] : nestedBullet ? ["MD007"] : ["MD005"];
           parts.push(
             attributed(
-              { start: op.start, end: op.end, message: op.message! },
+              { start: op.start, end: op.end, message: op.message },
               checks,
               undefined,
               required,
@@ -1233,8 +1236,7 @@ export function quoteListIndentation(document: Document, message: string): Findi
       // As in `style/list-indent`: the fewest columns that an item can need
       // once the list rules are done, its marker at the quote's content.
       const minimum = (item: Item) =>
-        (!list.node.ordered ? 1 : item.index ? 2 : item.digits.length + 1) +
-        (item.blankFirst || item.spacing >= 5 ? 1 : item.spacing);
+        narrowestMarker(list, item) + (keepsSpacing(item) ? 1 : item.spacing);
       if (
         !possible ||
         !marks.length ||
