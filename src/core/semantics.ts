@@ -16,7 +16,7 @@ import { lineBreak } from "../syntax/source.js";
  * the workspace resolves it, so that two spellings of one target are the same.
  */
 export function semanticFingerprint(document: Document, workspace?: Workspace): string {
-  return JSON.stringify(semanticTree(document, workspace));
+  return JSON.stringify(semanticTree(document, { workspace }));
 }
 /** Internal conversion guard: project only verified references and newly added definitions. */
 export function semanticFingerprintWithReferences(
@@ -26,10 +26,7 @@ export function semanticFingerprintWithReferences(
   workspace?: Workspace,
 ): string {
   return JSON.stringify(
-    semanticTree(document, workspace, undefined, undefined, undefined, {
-      replacements,
-      definitions,
-    }),
+    semanticTree(document, { workspace, references: { replacements, definitions } }),
   );
 }
 /** Internal host guard: replace only explicitly approved literal code values. */
@@ -38,7 +35,7 @@ export function semanticFingerprintWithCode(
   values: WeakMap<Code, string>,
   workspace?: Workspace,
 ): string {
-  return JSON.stringify(semanticTree(document, workspace, undefined, values));
+  return JSON.stringify(semanticTree(document, { workspace, codeValues: values }));
 }
 /** Internal host guard: trust only the selected metadata value, never its surroundings. */
 export function semanticFingerprintWithFrontMatter(
@@ -49,21 +46,30 @@ export function semanticFingerprintWithFrontMatter(
   workspace?: Workspace,
 ): string {
   return JSON.stringify(
-    semanticTree(document, workspace, undefined, undefined, { node, value, source }),
+    semanticTree(document, { workspace, frontMatter: { node, value, source } }),
   );
 }
-/**
- * The document's meaning as plain data whose keys are in sorted order. With
- * `origins`, each object of the result that stands for a node of the document
- * is mapped to that node.
- */
+/** How `semanticTree` reads a document beyond its own source. */
+interface SemanticOptions {
+  /** Resolves link targets, so that two spellings of one target are the same. */
+  workspace?: Workspace | undefined;
+  /** Maps each object of the result that stands for a node of the document to that node. */
+  origins?: Map<unknown, Nodes>;
+  /** Approved replacement values of literal code blocks. */
+  codeValues?: WeakMap<Code, string>;
+  /** The selected metadata node, its replacement value, and the source with it. */
+  frontMatter?: { node: Nodes; value: string; source: string };
+  /** Verified reference conversions and the definitions they add. */
+  references?: { replacements: WeakMap<Nodes, Nodes>; definitions: WeakSet<Nodes> };
+}
+/** An Obsidian callout's or GitHub alert's leading marker, as `[!note]`, in lowercase. */
+function lowerCalloutMarker(text: string): string {
+  return text.replace(/^\[!([\w-]+)\]/, (_, marker: string) => `[!${marker.toLowerCase()}]`);
+}
+/** The document's meaning as plain data whose keys are in sorted order. */
 function semanticTree(
   document: Document,
-  workspace?: Workspace,
-  origins?: Map<unknown, Nodes>,
-  codeValues?: WeakMap<Code, string>,
-  frontMatter?: { node: Nodes; value: string; source: string },
-  references?: { replacements: WeakMap<Nodes, Nodes>; definitions: WeakSet<Nodes> },
+  { workspace, origins, codeValues, frontMatter, references }: SemanticOptions,
 ): unknown {
   const githubHeadings = new Map<Nodes, string[]>();
   const githubSources = new Map<Nodes, string>();
@@ -142,12 +148,9 @@ function semanticTree(
         // CommonMark merges an Obsidian callout's title, or the line of a
         // GitHub alert's marker, and the body into one paragraph. Preserve
         // their boundary too, also for a marker written as `\[!NOTE]`.
-        const title = header.replace(
-          /^\[!([\w-]+)\]/,
-          (_, marker: string) => `[!${marker.toLowerCase()}]`,
-        );
         result.calloutTitle = normalize(
-          parse(title, document.dialect, document.path, [], document.vitepress).tree,
+          parse(lowerCalloutMarker(header), document.dialect, document.path, [], document.vitepress)
+            .tree,
         );
       }
     }
@@ -167,11 +170,7 @@ function semanticTree(
         result[key] = codeValues.get(node);
       else if (key === "value" && node.type === "text") {
         let text = node.value.replace(/[ \t\r\n]+/g, " ");
-        if (calloutHeader && document.dialect !== "commonmark")
-          text = text.replace(
-            /^\[!([\w-]+)\]/,
-            (_, marker: string) => `[!${marker.toLowerCase()}]`,
-          );
+        if (calloutHeader && document.dialect !== "commonmark") text = lowerCalloutMarker(text);
         result[key] = text;
       } else if (key === "value" && node.type === "inlineCode")
         // A code span is compared by the text that GitHub shows, which its
@@ -222,8 +221,8 @@ const isBranch = (value: unknown): value is Branch =>
  */
 export function divergence(before: Document, after: Document, workspace?: Workspace): number {
   const origins = new Map<unknown, Nodes>();
-  let a = semanticTree(before, workspace, origins);
-  let b = semanticTree(after, workspace);
+  let a = semanticTree(before, { workspace, origins });
+  let b = semanticTree(after, { workspace });
   // Where only the other reading differs, the place is in that reading, and
   // otherwise in the document's own.
   const reading = (value: unknown) => (value as { otherReading?: unknown }).otherReading;
