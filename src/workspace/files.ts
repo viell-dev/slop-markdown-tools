@@ -9,7 +9,7 @@ import type { Ignore } from "ignore";
 import { minimatch, Minimatch } from "minimatch";
 import { exists, pathError, refusal, refusalText } from "./access.js";
 import type { RefusalCode } from "./access.js";
-import { isMissing } from "./errors.js";
+import { errorPath, isMissing } from "./errors.js";
 import { pathWithin, posixPath } from "./paths.js";
 import { decodeText } from "./encoding.js";
 import { excludesFile, ignoreSettings, optionalText, repositoryTop, trackedFiles } from "./git.js";
@@ -316,15 +316,7 @@ function gitRules(root: string, top: string | undefined) {
     return posixPath(path.relative(root, file));
   }
   /** The file whose read failed, as messages name it. */
-  const failed = (error: unknown, fallback: string) =>
-    shown(
-      typeof error === "object" &&
-        error !== null &&
-        "path" in error &&
-        typeof error.path === "string"
-        ? error.path
-        : fallback,
-    );
+  const failed = (error: unknown, fallback: string) => shown(errorPath(error) ?? fallback);
   /**
    * The tracked files, from the top level, and the folders that hold them,
    * each kept as its repository compares letter case: as they are, or in lower
@@ -445,6 +437,7 @@ export async function discover(
   const located: { input: string; path: string }[] = [];
   /** The folders that are vaults, by the part of the workspace that each holds. */
   const vaultFolders = new Map<string, string>();
+  /** Records a named input under its own path and each folder above it. */
   function registerNamed(request: NamedInput) {
     namedInputs.set(request.path, request);
     for (let at = request.path; at !== "."; at = path.posix.dirname(at)) {
@@ -453,34 +446,31 @@ export async function discover(
       else named.set(at, [request]);
     }
   }
-  async function locateInputs() {
-    for (const input of supplied.length ? supplied : [root]) {
-      const absolute = path.resolve(base, input);
-      let resolved: string;
-      let directory: boolean;
-      try {
-        const info = await lstat(absolute);
-        if (info.isSymbolicLink()) throw new Error(`Refusing symbolic-link input: ${input}`);
-        directory = info.isDirectory();
-        resolved = await realpath(absolute);
-      } catch (error) {
-        const pattern = isMissing(error) ? await patternInput(input, root, base) : undefined;
-        if (pattern) {
-          patterns.push(pattern);
-          for (const folder of pattern.folders) located.push({ input, path: folder });
-          continue;
-        }
-        throw pathError("Input", input, error);
+  for (const input of supplied.length ? supplied : [root]) {
+    const absolute = path.resolve(base, input);
+    let resolved: string;
+    let directory: boolean;
+    try {
+      const info = await lstat(absolute);
+      if (info.isSymbolicLink()) throw new Error(`Refusing symbolic-link input: ${input}`);
+      directory = info.isDirectory();
+      resolved = await realpath(absolute);
+    } catch (error) {
+      const pattern = isMissing(error) ? await patternInput(input, root, base) : undefined;
+      if (pattern) {
+        patterns.push(pattern);
+        for (const folder of pattern.folders) located.push({ input, path: folder });
+        continue;
       }
-      const relative = pathWithin(root, resolved);
-      if (relative === undefined) throw new OutsideWorkspace(input);
-      located.push({ input, path: relative });
-      if (directory) requests.push(relative);
-      if (!relative || namedInputs.has(relative)) continue;
-      registerNamed({ path: relative, directory });
+      throw pathError("Input", input, error);
     }
+    const relative = pathWithin(root, resolved);
+    if (relative === undefined) throw new OutsideWorkspace(input);
+    located.push({ input, path: relative });
+    if (directory) requests.push(relative);
+    if (!relative || namedInputs.has(relative)) continue;
+    registerNamed({ path: relative, directory });
   }
-  await locateInputs();
   /** The supplied documents, which ignore rules leave out as they do named files. */
   const documentInputs: NamedInput[] = [];
   // Overlay only the paths implied by supplied buffers. Missing directories
@@ -516,6 +506,7 @@ export async function discover(
     for (const request of named.get(name) ?? [])
       if (applies(request)) request.reason ??= why(request);
   }
+  /** Why `request` is left out by `entry`, a name discovery always skips, at `name`. */
   function ignoreReason(
     name: string,
     entry: string,
@@ -525,8 +516,10 @@ export async function discover(
       ? () => `discovery always leaves out ${entry}`
       : (show) => `in ${show(name)}, which discovery always leaves out`;
   }
+  /** The first of the configuration's ignore patterns that matches `name`. */
   const matchingIgnorePattern = (name: string) =>
     ignorePatterns.find((item) => item.matcher.match(name))?.pattern;
+  /** Why a named input that the configuration's `pattern` matches is left out. */
   const configIgnoreReason = (pattern: string) => () =>
     `matched by the configuration's ignore pattern "${pattern}"`;
   /** Whether Git's rules can leave out a named input: Git ignores nothing that it tracks. */
@@ -770,39 +763,35 @@ export async function discover(
           item.input.includes("\\") ? " (patterns separate folders with /)" : ""
         }`,
       );
-  function skippedEntries(rootIgnored: ((show: PathText) => string) | undefined): Skipped[] {
-    const skipped: Skipped[] = refused.map((item) =>
+  const skipped: Skipped[] = refused.map((item) =>
+    skip(
+      { path: item.directory, type: "directory", code: item.code },
+      (show) =>
+        `Skipped unreadable directory: ${show(item.directory)} (${refusalText(item.code)}${item.reading === item.directory ? "" : ` for ${showFile(show, item.reading)}`}). Its files are not processed, and links into it cannot be checked.`,
+    ),
+  );
+  if (rootIgnored) {
+    const why = rootIgnored;
+    skipped.push(
       skip(
-        { path: item.directory, type: "directory", code: item.code },
+        { path: ".", type: "directory", code: "IGNORED" },
         (show) =>
-          `Skipped unreadable directory: ${show(item.directory)} (${refusalText(item.code)}${item.reading === item.directory ? "" : ` for ${showFile(show, item.reading)}`}). Its files are not processed, and links into it cannot be checked.`,
+          `Skipped ignored workspace root: ${show(".") || "."} (${why(show)}). Its files are not processed.`,
       ),
     );
-    if (rootIgnored) {
-      const why = rootIgnored;
-      skipped.push(
-        skip(
-          { path: ".", type: "directory", code: "IGNORED" },
-          (show) =>
-            `Skipped ignored workspace root: ${show(".") || "."} (${why(show)}). Its files are not processed.`,
-        ),
-      );
-    }
-    // A named input that ignore rules leave out is not an error, but the user asked for it.
-    for (const input of namedInputs.values()) {
-      const why = input.reason;
-      if (!why) continue;
-      const item = skip(
-        { path: input.path, type: input.directory ? "directory" : "file", code: "IGNORED" },
-        (show) =>
-          `Skipped ignored input: ${show(input.path)} (${why(show)}). ${input.directory ? "Its files are" : "It is"} not processed.`,
-      );
-      ignoredInputs.add(item);
-      skipped.push(item);
-    }
-    return skipped;
   }
-  const skipped = skippedEntries(rootIgnored);
+  // A named input that ignore rules leave out is not an error, but the user asked for it.
+  for (const input of namedInputs.values()) {
+    const why = input.reason;
+    if (!why) continue;
+    const item = skip(
+      { path: input.path, type: input.directory ? "directory" : "file", code: "IGNORED" },
+      (show) =>
+        `Skipped ignored input: ${show(input.path)} (${why(show)}). ${input.directory ? "Its files are" : "It is"} not processed.`,
+    );
+    ignoredInputs.add(item);
+    skipped.push(item);
+  }
   // A root that is no vault itself can be a folder of one.
   if (!vaultFolders.has("")) {
     const outer = await enclosingVault(root);

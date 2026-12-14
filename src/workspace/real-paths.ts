@@ -2,7 +2,13 @@ import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { isMissing } from "./errors.js";
 
-/** Resolve through the nearest available ancestor when a path has no real path of its own. */
+/**
+ * The real path of `file`, which need not exist: the real path of the nearest
+ * directory above it that does, with the rest of `file` appended. In `strict`
+ * mode only a missing path is passed over, and any other error, or a path with
+ * no existing directory above it, is thrown. `lenient` passes over every error
+ * and returns the absolute path when nothing above it resolves.
+ */
 export async function realPathFor(file: string, mode: "strict" | "lenient"): Promise<string> {
   const absolute = path.resolve(file);
   const rest: string[] = [];
@@ -23,6 +29,7 @@ export async function realPathFor(file: string, mode: "strict" | "lenient"): Pro
   }
 }
 
+/** The real path of `file`, or `file` itself when it has none. */
 export function realOrSelf(file: string): Promise<string> {
   return realpath(file).catch(() => file);
 }

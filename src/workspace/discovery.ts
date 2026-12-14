@@ -132,6 +132,7 @@ interface DiscoveryContext {
   targetOptions(name: string): Promise<DocumentOptions>;
 }
 
+/** A document's processing options, with the dialect and VitePress options they resolve to. */
 interface DocumentOptions {
   options: ProcessOptions & { workspace: Workspace };
   dialect: Dialect;

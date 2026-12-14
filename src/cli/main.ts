@@ -390,17 +390,23 @@ interface Report {
 }
 type RunMode = "lint" | "format";
 
+/** A document that formatting changed, before and after. */
 interface Change {
   file: string;
   before: string;
   after: string;
 }
 
+/** The errors and warnings that a run reports. */
 interface DiagnosticCounts {
   errors: number;
   warnings: number;
 }
 
+/**
+ * Stops with an error for options that cannot be combined. Returns the inputs,
+ * stdin when `--stdin-filepath` comes without paths, and whether stdin is one.
+ */
 function checkRunFlags(mode: RunMode, inputs: string[], flags: Flags) {
   // ESLint and markdownlint-cli2 fix with --fix, Prettier with --write.
   if (flags.fix)
@@ -429,10 +435,12 @@ function checkRunFlags(mode: RunMode, inputs: string[], flags: Flags) {
   return { inputs, stdin };
 }
 
+/** A diagnostic about a whole file, at its start. */
 function fileDiagnostic(rule: string, message: string): Diagnostic {
   return { start: 0, message, rule, severity: "error", line: 1, column: 1 };
 }
 
+/** Lints or formats each selected document, and collects its report and any change. */
 async function processDocuments(
   mode: RunMode,
   discovery: WorkspaceDiscovery,
@@ -495,6 +503,10 @@ async function processDocuments(
   return { reports, changes, unread };
 }
 
+/**
+ * Writes each changed document, and adds a diagnostic to its report where it
+ * could not be written; returns the documents written and those not written.
+ */
 async function writeChanges(root: string, changes: readonly Change[], reports: readonly Report[]) {
   // Changed files that could not be written, each reported for its file.
   const unwritten: string[] = [];
@@ -526,6 +538,7 @@ async function writeChanges(root: string, changes: readonly Change[], reports: r
   return { written, unwritten };
 }
 
+/** Writes the text report: skipped inputs, output or diffs, diagnostics, and the summary. */
 async function printTextReport({
   mode,
   discovery,
@@ -598,6 +611,7 @@ async function printTextReport({
   }
 }
 
+/** 2 for a failure to operate, 1 for findings or changes that a check fails on, else 0. */
 function exitStatus(
   mode: RunMode,
   flags: Flags,

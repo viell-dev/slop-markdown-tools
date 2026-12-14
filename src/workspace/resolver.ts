@@ -3,6 +3,7 @@ import type { Dialect, LinkResolution } from "../core/types.js";
 import type { TargetIndex } from "./targets.js";
 import { vitepressPage } from "../syntax/vitepress/paths.js";
 
+/** Whether a link destination has a scheme, as `https:`, or is protocol-relative. */
 export function isExternalDestination(destination: string): boolean {
   return /^[a-z][a-z\d+.-]*:/i.test(destination) || destination.startsWith("//");
 }

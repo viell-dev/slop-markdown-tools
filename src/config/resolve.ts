@@ -125,6 +125,7 @@ export const presets: Readonly<Record<string, Readonly<Config>>> = {
   },
 };
 deepFreeze(presets);
+/** The other names that select `dialect`, as `codeberg` for `forgejo`. */
 export function aliasesOf(dialect: Dialect): string[] {
   return Object.entries(dialectAliases).flatMap(([alias, of]) => (of === dialect ? [alias] : []));
 }
