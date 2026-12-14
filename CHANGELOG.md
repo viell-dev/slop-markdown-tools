@@ -9,7 +9,12 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.9.2 - 2026-12-14
+
+Start the command line faster, and parse, lint and format faster. Fix a
+`content/proper-names` failure on names in capitals, `--config ""` ignoring the
+configuration file, and patterns converted from another drive on Windows.
+Existing configurations need no upgrade steps.
 
 ### Changed
 
