@@ -5,10 +5,9 @@ import { mathFromMarkdown } from "mdast-util-math";
 import type { Construct } from "micromark-util-types";
 import { fromMarkdown, gfmAutolinkLiteral, gfmFootnote } from "./parser.generated.js";
 import { math } from "./math.js";
+import { withoutTransforms } from "./parse.js";
 
-const treeExtensions = gfmFromMarkdown();
-// Only compiler events are needed; do not run the legacy autolink transforms.
-for (const extension of treeExtensions) delete extension.transforms;
+const treeExtensions = gfmFromMarkdown().map(withoutTransforms);
 
 /** Markdownlint reparses HTML flow and inspects its first inline HTML token. */
 export function firstHtmlInFlow(source: string): { html: string | undefined; limited: boolean } {

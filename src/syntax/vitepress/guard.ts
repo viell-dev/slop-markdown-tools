@@ -5,7 +5,7 @@ import type { Document, Workspace } from "../../core/types.js";
 import { walk } from "../walk.js";
 import { frontmatterEnd } from "./reader.js";
 import { vitepressTokens } from "./projection.js";
-import { inlineElement, onlyWhitespace } from "./whitespace.js";
+import { inlineElement, onlyWhitespace, whitespaceRun } from "./whitespace.js";
 import { vitepressPage } from "./paths.js";
 
 const newline = (text: string) => text.replace(/\r\n|\r/g, "\n");
@@ -161,24 +161,10 @@ export function vitepressSemantics(
     for (let index = 0; index < tokens.length; index++) {
       const token = tokens[index]!;
       if (onlyWhitespace(token)) {
-        const from = index;
-        let hasNewline = token.type === "softbreak" || /\n/.test(token.content);
-        while (index + 1 < tokens.length) {
-          const next = tokens[index + 1]!;
-          if (!onlyWhitespace(next)) break;
-          hasNewline ||= next.type === "softbreak" || /\n/.test(next.content);
-          index++;
-        }
-        const before = tokens[from - 1];
-        const after = tokens[index + 1];
-        if (!(
-          hasNewline &&
-          before &&
-          after &&
-          inlineElement(before, true) &&
-          inlineElement(after, false)
-        ))
-          add({ type: "text", content: " " });
+        const run = whitespaceRun(tokens, index);
+        index = run.last;
+        // Vue drops a whitespace text node with a newline between two elements.
+        if (!(run.newline && run.elementGap)) add({ type: "text", content: " " });
       } else add(tokenValue(token));
     }
     flush();

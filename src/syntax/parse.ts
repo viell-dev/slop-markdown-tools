@@ -34,16 +34,20 @@ import {
 } from "./github-definitions.js";
 import { projectVitePress, recordVitePress, vitepressCodeText } from "./vitepress/projection.js";
 
-// GFM's tree transform performs GitHub's second, transform-time autolink pass
-// (`[www.example.com]` or a Forgejo shortlink's `|https://` in files), but its
-// nodes carry no source positions, which made the engine refuse whole documents.
-// The link style rules use only positioned literal autolinks;
-// plugins inspecting link nodes do not see transform-time autolinks.
-const gfmTree = gfmFromMarkdown().map((extension) => {
+/**
+ * A copy of a tree extension that only compiles events. GFM's tree transform
+ * performs GitHub's second, transform-time autolink pass (`[www.example.com]`
+ * or a Forgejo shortlink's `|https://` in files), but its nodes carry no
+ * source positions, which made the engine refuse whole documents. The link
+ * style rules use only positioned literal autolinks; plugins inspecting link
+ * nodes do not see transform-time autolinks.
+ */
+export function withoutTransforms(extension: TreeExtension): TreeExtension {
   const copy = { ...extension };
   delete copy.transforms;
   return copy;
-});
+}
+const gfmTree = gfmFromMarkdown().map(withoutTransforms);
 
 /** The offset of the `]` that closes the text of each link and image, by node. */
 const labelEnds = new WeakMap<Nodes, number>();
@@ -146,11 +150,10 @@ export function codeSpanText(node: InlineCode): string {
  * span across lines; compare the two before relying on this one there.
  */
 export function codeSpanContent(node: InlineCode): string {
-  const { padding = [], lazy = {} } = codeSpanSources.get(node) ?? {};
-  let line = node.position?.start.line ?? 0;
-  return `${padding[0] ?? ""}${node.value}${padding[1] ?? ""}`.replace(
-    /(?:\r\n|\r|\n)([ \t]*)/g,
-    (_, indentation: string) => (lazy[++line] ? ` ${indentation}` : " "),
+  const { content, lazy, start } = spanLines(node);
+  let line = start;
+  return content.replace(/(?:\r\n|\r|\n)([ \t]*)/g, (_, indentation: string) =>
+    lazy[++line] ? ` ${indentation}` : " ",
   );
 }
 /**
@@ -159,12 +162,27 @@ export function codeSpanContent(node: InlineCode): string {
  * commonmark.js drops them, so renderers show such a span differently.
  */
 export function lazyIndentation(node: InlineCode): boolean {
-  const { padding = [], lazy = {} } = codeSpanSources.get(node) ?? {};
-  let line = node.position?.start.line ?? 0;
-  const content = `${padding[0] ?? ""}${node.value}${padding[1] ?? ""}`;
+  const { content, lazy, start } = spanLines(node);
+  let line = start;
   for (const [, indentation] of content.matchAll(/(?:\r\n|\r|\n)([ \t]*)/g))
     if (lazy[++line] && indentation) return true;
   return false;
+}
+/**
+ * What lies between a code span's backticks, which of the document's lines are
+ * lazy continuations, and the line the span starts on.
+ */
+function spanLines(node: InlineCode): {
+  content: string;
+  lazy: Record<number, boolean>;
+  start: number;
+} {
+  const { padding = [], lazy = {} } = codeSpanSources.get(node) ?? {};
+  return {
+    content: `${padding[0] ?? ""}${node.value}${padding[1] ?? ""}`,
+    lazy,
+    start: node.position?.start.line ?? 0,
+  };
 }
 
 /**
@@ -422,9 +440,11 @@ export function parse(
     // that is protected by rules rather than parsed.
     if (read === "vitepress") {
       extensions.push(gfmTable(), gfmStrikethrough({ singleTilde: false }), gfmAutolinkLiteral());
-      const autolinks = { ...gfmAutolinkLiteralFromMarkdown() };
-      delete autolinks.transforms;
-      mdastExtensions.push(gfmTableFromMarkdown(), gfmStrikethroughFromMarkdown(), autolinks);
+      mdastExtensions.push(
+        gfmTableFromMarkdown(),
+        gfmStrikethroughFromMarkdown(),
+        withoutTransforms(gfmAutolinkLiteralFromMarkdown()),
+      );
       if (vitepress.tasklist !== false) {
         extensions.push(gfmTaskListItem());
         mdastExtensions.push(gfmTaskListItemFromMarkdown());
