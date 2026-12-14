@@ -1,7 +1,7 @@
 import { walk } from "../syntax/walk.js";
 import type { Nodes, Root } from "mdast";
 import type { Dialect, Document, Finding, Rule } from "../core/types.js";
-import { parse, range } from "../syntax/parse.js";
+import { hasSyntaxPlugins, parse, range } from "../syntax/parse.js";
 import { changesForgeHeading } from "../workspace/heading-attributes.js";
 import { rendererProtections } from "../syntax/renderer-protections.js";
 import { vitepressTokens } from "../syntax/vitepress/projection.js";
@@ -10,6 +10,31 @@ import { inlineBlocks, located, type Range } from "./shared.js";
 import { calloutTitles, goldmarkForges, inForgeMath, giteaPyLine } from "./protections.js";
 import { optionsSchema } from "./shared.js";
 
+const whitespace = /\s/;
+const punctuationOrSymbol = /\p{P}|\p{S}/u;
+const letterOrDigit = /\p{L}|\p{N}/u;
+
+function unicodeGroup(character: string): 0 | 1 | 2 {
+  if (whitespace.test(character)) return 1;
+  return punctuationOrSymbol.test(character) ? 2 : 0;
+}
+
+/**
+ * `characterGroup` and `isWordCharacter` for each ASCII character, from the
+ * same expressions. Testing Unicode property classes for every character next
+ * to a delimiter made this module the largest part of linting a 512 KB
+ * document, about 10% of the profile. Looking ASCII up instead, with the
+ * per-document results that both emphasis rules share and the tilde shortcuts
+ * below, made that lint about 6% faster and formatting about 4%. Revisit if
+ * V8 tests such classes about as fast as an array lookup.
+ */
+const asciiGroups = Array.from({ length: 128 }, (_, code) =>
+  unicodeGroup(String.fromCharCode(code)),
+);
+const asciiWords = Array.from({ length: 128 }, (_, code) =>
+  letterOrDigit.test(String.fromCharCode(code)),
+);
+
 /**
  * How micromark classifies a character next to a delimiter run: 1 for
  * whitespace and for the start or end of the text, 2 for punctuation and
@@ -17,8 +42,16 @@ import { optionsSchema } from "./shared.js";
  * a surrogate pair counts as anything else.
  */
 function characterGroup(character: string | undefined): 0 | 1 | 2 {
-  if (character === undefined || /\s/.test(character)) return 1;
-  return /\p{P}|\p{S}/u.test(character) ? 2 : 0;
+  if (character === undefined) return 1;
+  const code = character.charCodeAt(0);
+  return code < 128 ? asciiGroups[code]! : unicodeGroup(character);
+}
+
+/** Whether a character is a letter or a digit, which makes a `_` beside it intraword. */
+function isWordCharacter(character: string | undefined): boolean {
+  if (character === undefined) return false;
+  const code = character.charCodeAt(0);
+  return code < 128 ? asciiWords[code]! : letterOrDigit.test(character);
 }
 
 /** A run of `*` or `_` that micromark reads as one delimiter sequence. */
@@ -56,7 +89,7 @@ function markersLoosenRuns(): boolean {
  * result with the parse.
  */
 function delimiterRuns(
-  positions: number[],
+  positions: readonly number[],
   at: (index: number) => string | undefined,
   gfm: boolean,
   commonmark = false,
@@ -129,6 +162,14 @@ function pairings(runs: DelimiterRun[], whole = false): string[] {
   return pairs.sort();
 }
 
+interface ScopeDelimiters {
+  positions: readonly number[];
+  emphasis: readonly string[];
+  suspicious: boolean;
+}
+
+const delimitersByScope = new WeakMap<Nodes, ScopeDelimiters>();
+
 /**
  * The `*` and `_` characters that micromark reads as delimiters in the text of
  * `scope`, a block or a link whose text it pairs delimiters in on its own: the
@@ -136,12 +177,12 @@ function pairings(runs: DelimiterRun[], whole = false): string[] {
  * emphasis there, as `start:end:size` strings, and whether changing markers
  * could change how they pair: when a character left as text could open or
  * close emphasis, as in `*a _b* c_`, or when one run holds the markers of two
- * emphases, or a marker and text, as in `***a***` or `*****a***`.
+ * emphases, or a marker and text, as in `***a***` or `*****a***`. Found once
+ * for both emphasis rules, by scope (see `characterGroup`).
  */
-function scopeDelimiters(
-  source: string,
-  scope: Nodes,
-): { positions: number[]; emphasis: string[]; suspicious: boolean } {
+function scopeDelimiters(source: string, scope: Nodes): ScopeDelimiters {
+  const known = delimitersByScope.get(scope);
+  if (known) return known;
   const positions: number[] = [];
   const markers = new Set<string>();
   const emphasis: string[] = [];
@@ -172,7 +213,9 @@ function scopeDelimiters(
       if (literal.has(index)) return run.open || run.close;
     return true;
   });
-  return { positions, emphasis: emphasis.sort(), suspicious };
+  const result = { positions, emphasis: emphasis.sort(), suspicious };
+  delimitersByScope.set(scope, result);
+  return result;
 }
 
 /** A link label as CommonMark compares labels: whitespace collapsed and case folded. */
@@ -183,17 +226,31 @@ const normalizedLabel = (label: string) =>
     .toLowerCase()
     .toUpperCase();
 
-/** The labels of the document's definitions and footnotes that hold `*` or `_`, normalized. */
-function markerLabels(tree: Root): string[] {
+const labelsByTree = new WeakMap<Root, readonly string[]>();
+
+/**
+ * The labels of the document's definitions and footnotes that hold `*` or `_`,
+ * normalized. Found once for both emphasis rules (see `characterGroup`), and
+ * without walking the inline content of paragraphs, headings and table cells,
+ * where the built-in grammar puts no definitions; a plugin's tree may.
+ */
+function markerLabels(document: Document): readonly string[] {
+  const known = labelsByTree.get(document.tree);
+  if (known) return known;
   const labels: string[] = [];
-  walk(tree, (node) => {
+  const blocksOnly = !hasSyntaxPlugins(document);
+  const visit = (node: Nodes) => {
     if (
       (node.type === "definition" || node.type === "footnoteDefinition") &&
       node.label &&
       /[*_]/.test(node.label)
     )
       labels.push(normalizedLabel(node.label));
-  });
+    if (blocksOnly && inlineBlocks.has(node.type)) return;
+    if ("children" in node) for (const child of node.children) visit(child);
+  };
+  visit(document.tree);
+  labelsByTree.set(document.tree, labels);
   return labels;
 }
 
@@ -216,6 +273,14 @@ function eachInline<T extends "emphasis" | "strong">(
 }
 
 /**
+ * A run of tildes that could mark strikethrough, one or two tildes or in
+ * Obsidian two, compiled once rather than for every emphasis checked (see
+ * `characterGroup`).
+ */
+const strikethroughRun = { gfm: /(?<![\\~])~{1,2}(?!~)/, obsidian: /(?<![\\~])~~(?!~)/ };
+const strikethroughRuns = { gfm: /(?<![\\~])~{1,2}(?!~)/g, obsidian: /(?<![\\~])~~(?!~)/g };
+
+/**
  * Whether the text in `node`, outside code and other literal nodes, holds an
  * unescaped run of tildes that could mark strikethrough in `dialect`, one or
  * two tildes or in Obsidian two, while `scope`, where such runs pair, holds
@@ -227,10 +292,10 @@ function holdsStrikethroughRun(
   source: string,
   dialect: Dialect,
 ): boolean {
-  const pattern = dialect === "obsidian" ? "(?<![\\\\~])~~(?!~)" : "(?<![\\\\~])~{1,2}(?!~)";
-  const runs = located(scope) ? source.slice(...range(scope)).match(new RegExp(pattern, "g")) : [];
+  const tildes = dialect === "obsidian" ? "obsidian" : "gfm";
+  const runs = located(scope) ? source.slice(...range(scope)).match(strikethroughRuns[tildes]) : [];
   if (located(scope) && (runs?.length ?? 0) < 2) return false;
-  const run = new RegExp(pattern);
+  const run = strikethroughRun[tildes];
   let found = false;
   walk(node, "text", (text) => {
     if (!found && located(text) && run.test(source.slice(...range(text)))) found = true;
@@ -238,14 +303,19 @@ function holdsStrikethroughRun(
   return found;
 }
 
+const looseBlocksByTree = new WeakMap<Root, readonly Range[]>();
+
 /**
  * The paragraphs, headings, and table cells whose text holds a `*` or `_` that
  * is not a marker of emphasis, as in `snake_case` or `5 * 3`, unescaped and
  * outside code, math, and links' destinations. Obsidian's Reading view pairs
  * such a character with a later one, where CommonMark and Live Preview leave it
  * as text: `snake_case and _em_` shows `case and _em` as emphasis (issue #361).
+ * Found once for both emphasis rules (see `characterGroup`).
  */
-function blocksWithLooseMarkers(document: Document): Range[] {
+function blocksWithLooseMarkers(document: Document): readonly Range[] {
+  const known = looseBlocksByTree.get(document.tree);
+  if (known) return known;
   const { source } = document;
   const blocks: Range[] = [];
   walk(document.tree, (node) => {
@@ -259,8 +329,11 @@ function blocksWithLooseMarkers(document: Document): Range[] {
     });
     if (found) blocks.push(range(node));
   });
+  looseBlocksByTree.set(document.tree, blocks);
   return blocks;
 }
+
+const pairProtectionByTree = new WeakMap<Root, (start: number, end: number) => boolean>();
 
 /**
  * Index renderer HTML regions once; a marker pair must not cross their
@@ -268,8 +341,18 @@ function blocksWithLooseMarkers(document: Document): Range[] {
  * so no pair may enclose one. In Obsidian it is inline HTML whose protection
  * can extend over a later delimiter, so the two delimiters must lie in the
  * same region or both outside: a pair around a complete element still pairs.
+ * Indexed once for both emphasis rules (see `characterGroup`).
  */
 function htmlPairProtection(document: Document): (start: number, end: number) => boolean {
+  let known = pairProtectionByTree.get(document.tree);
+  if (!known) {
+    known = indexHtmlPairProtection(document);
+    pairProtectionByTree.set(document.tree, known);
+  }
+  return known;
+}
+
+function indexHtmlPairProtection(document: Document): (start: number, end: number) => boolean {
   const regions: Range[] = [];
   if (document.dialect === "vitepress") {
     const starts = lineStarts(document.source);
@@ -332,9 +415,12 @@ function markerRule(type: "emphasis" | "strong", fallback: string): Rule {
         size,
       );
       const protectedPair = htmlPairProtection(document);
-      const labels = markerLabels(document.tree);
+      const labels = markerLabels(document);
       const titles = calloutTitles(document);
       const loose = document.dialect === "obsidian" ? blocksWithLooseMarkers(document) : [];
+      // Without a `~`, the tilde checks below find nothing; `reaches` then
+      // looks only at the neighbours already checked (see `characterGroup`).
+      const tildes = gfm && source.includes("~");
       /** The ranges of the emphasis to change, by the scope that holds them. */
       const candidates = new Map<Nodes, Range[]>();
       eachInline(document.tree, type, (node, scope) => {
@@ -351,8 +437,7 @@ function markerRule(type: "emphasis" | "strong", fallback: string): Rule {
         // Underscores cannot delimit intraword emphasis. Preserve these valid forms.
         if (
           marker.startsWith("_") &&
-          (/\p{L}|\p{N}/u.test(document.source[start - 1] ?? "") ||
-            /\p{L}|\p{N}/u.test(document.source[end] ?? ""))
+          (isWordCharacter(document.source[start - 1]) || isWordCharacter(document.source[end]))
         )
           return;
         // A new marker touching the same character, outside or inside the
@@ -406,7 +491,7 @@ function markerRule(type: "emphasis" | "strong", fallback: string): Rule {
           return source[index] === marker[0];
         };
         if (
-          gfm &&
+          tildes &&
           (reaches(start - 1, -1) ||
             reaches(end, 1) ||
             reaches(start + size, 1) ||
@@ -418,17 +503,17 @@ function markerRule(type: "emphasis" | "strong", fallback: string): Rule {
         // GitHub pairs whichever closes first. So emphasis whose text holds a
         // run of tildes that could mark strikethrough may be strikethrough and
         // text there, and its markers what GitHub shows (issue #320).
-        if (gfm && holdsStrikethroughRun(node, scope, source, document.dialect)) return;
+        if (tildes && holdsStrikethroughRun(node, scope, source, document.dialect)) return;
         // GitHub reads a `_` that a run of tildes separates from a letter or
         // digit as inside a word, where it neither opens nor closes, while the
         // parser reads emphasis there (issue #322).
         const tildesToWord = (index: number, step: number) => {
           if (source[index] !== "~") return false;
           while (source[index] === "~") index += step;
-          return /[\p{L}\p{N}]/u.test(source[index] ?? "");
+          return isWordCharacter(source[index]);
         };
         if (
-          gfm &&
+          tildes &&
           (marker[0] === "_" || original[0] === "_") &&
           (tildesToWord(start - 1, -1) || tildesToWord(end, 1))
         )
@@ -472,7 +557,9 @@ function markerRule(type: "emphasis" | "strong", fallback: string): Rule {
           pairing(changed) === expected && pairing(changed, true) === expected;
         // micromark pairs `~` in a pass of its own, which can come first, and
         // lets a run next to a `~` pair with one of the new marker, as in `_f~*a*e_`.
-        const tilde = gfm && source.slice(...range(scope)).includes("~");
+        // `range` refuses a scope without a position whether the document has a `~` or not.
+        const tilde =
+          gfm && (tildes || !located(scope)) && source.slice(...range(scope)).includes("~");
         const modelled = !tilde && positions.length <= 500 && pairing(new Set()) === expected;
         if (!modelled)
           accepted =
@@ -507,4 +594,4 @@ function markerRule(type: "emphasis" | "strong", fallback: string): Rule {
     },
   };
 }
-export { markerRule };
+export { characterGroup, isWordCharacter, markerRule };

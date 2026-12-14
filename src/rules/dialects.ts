@@ -99,7 +99,7 @@ export const dialectRules: Record<string, Rule> = {
       const seen = new Set<string>();
       const findings: Finding[] = [];
       walk(document.tree, (node) => {
-        const found = blockIdentifier(document.source, node);
+        const found = blockIdentifier(document, node);
         if (!found) return;
         const { id } = found;
         if (seen.has(id))

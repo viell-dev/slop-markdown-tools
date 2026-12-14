@@ -23,6 +23,7 @@ import type {
   Resolver,
   State,
   Token,
+  TokenizeContext,
   Tokenizer,
 } from "micromark-util-types";
 
@@ -68,14 +69,19 @@ const dollar = 36;
 const backslash = 92;
 const underscore = 95;
 
+/**
+ * In Obsidian, a single dollar that opened nothing was read to the end of its
+ * text, and every later dollar was refused as its close. A dollar between the
+ * two would be refused the same closes, so it opens nothing either. Without
+ * this note, a paragraph of many prices is read to its end once for each. The
+ * note belongs to the text being read, so that one extension can serve every
+ * parse.
+ */
+const barrenObsidianMath = new WeakMap<TokenizeContext, [from: number, to: number]>();
+
 function mathText(conditions: MathConditions): Construct {
   const obsidian = conditions === "obsidian";
   const stock = conditions === "markdownlint";
-  // In Obsidian, a single dollar that opened nothing was read to the end of its
-  // text, and every later dollar was refused as its close. A dollar between the
-  // two would be refused the same closes, so it opens nothing either. Without
-  // this note, a paragraph of many prices is read to its end once for each.
-  let barren: [from: number, to: number] | undefined;
   const previous: Previous = function (code) {
     // Like a code span, math does not start in the middle of a run of dollars,
     // unless the dollar before was escaped. Forgejo and Gitea do start it there
@@ -115,14 +121,15 @@ function mathText(conditions: MathConditions): Construct {
         if (conditions === "github" && (markdownSpace(code) || markdownLineEnding(code)))
           return nok(code);
         if (obsidian && code === space) return nok(code);
-        if (obsidian && barren && opened > barren[0] && opened < barren[1]) return nok(code);
+        const barren = obsidian ? barrenObsidianMath.get(this) : undefined;
+        if (barren && opened > barren[0] && opened < barren[1]) return nok(code);
       }
       before = dollar;
       return between(code);
     };
     const between: State = (code) => {
       if (code === null) {
-        if (obsidian && sizeOpen === 1) barren = [opened, this.now().offset];
+        if (obsidian && sizeOpen === 1) barrenObsidianMath.set(this, [opened, this.now().offset]);
         return nok(code);
       }
       if (code === dollar) {
@@ -378,19 +385,36 @@ const tokenizeMathFenced: Tokenizer = function (effects, ok, nok) {
   };
   return start;
 };
+/**
+ * One extension for each set of conditions, shared by every parse, as `parse`
+ * shares its other extensions. Their constructs keep all state in the
+ * tokenizer that runs them, the barren note included. Keep it there, or create
+ * an extension per parse again.
+ */
+const extensions = new Map<MathConditions, Extension>();
+
 /** Dollar math with a renderer's conditions or markdownlint's stock reading. */
 export function math(conditions: MathConditions): Extension {
+  const known = extensions.get(conditions);
+  if (known) return known;
   const mathFlow: Construct = {
     tokenize(effects, ok, nok) {
       // GitHub builds display math from a whole paragraph. Dollar fences cannot
       // interrupt one, including a list item's or block quote's lazy continuation (#491).
       if (conditions === "github" && this.interrupt) return nok;
+      // GitHub's construct is tried at the start of every line (`null` below).
+      // Refuse a line that does not start with a dollar before the fence
+      // enters its tokens, which would otherwise be entered and rolled back on
+      // nearly every line of a document.
+      if (conditions === "github")
+        return (code) =>
+          code === dollar ? tokenizeMathFenced.call(this, effects, ok, nok)(code) : nok(code);
       return tokenizeMathFenced.call(this, effects, ok, nok);
     },
     concrete: true,
     name: "mathFlow",
   };
-  return {
+  const extension: Extension = {
     // GitHub's tables own dollar-prefixed headers and continued rows (#504,
     // #534). Let the table fallback try first, including its container/lazy
     // rules, rather than duplicating those rules in the math tokenizer.
@@ -398,4 +422,6 @@ export function math(conditions: MathConditions): Extension {
       conditions === "github" ? { null: { ...mathFlow, add: "after" } } : { [dollar]: mathFlow },
     text: { [dollar]: mathText(conditions) },
   };
+  extensions.set(conditions, extension);
+  return extension;
 }
