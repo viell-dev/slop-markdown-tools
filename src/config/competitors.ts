@@ -9,7 +9,7 @@ import { parse as yaml } from "yaml";
 import { exists } from "../workspace/access.js";
 import { setting } from "./resolve.js";
 import { errorMessage } from "../workspace/errors.js";
-import { escapesRoot, pathWithin, posixPath } from "../workspace/paths.js";
+import { pathWithin } from "../workspace/paths.js";
 import { convertConfig, type ConversionReport } from "./convert.js";
 import type { Config, Override } from "../core/types.js";
 
@@ -272,10 +272,16 @@ function editorOptions(raw: Values): Values {
   };
 }
 
+/** The notice for a pattern of `file` that conversion leaves out, and why. */
 function patternOmission(file: string, pattern: string, reason: string): string {
   return `${file}: pattern ${pattern} not carried over: ${reason}`;
 }
 
+/**
+ * `pattern` of the tool configuration `file`, in `dialect`'s syntax, as
+ * patterns relative to `destination`, the workspace root. A pattern that cannot
+ * be expressed there is added to `omitted` instead, and none are returned.
+ */
 function rebasePattern(
   pattern: string,
   file: string,
@@ -284,17 +290,12 @@ function rebasePattern(
   dialect: PatternDialect = "cli2",
   expandPrettier = true,
 ): string[] {
-  const translated = translatePattern(pattern, dialect);
-  if (translated === undefined) {
-    omitted.push(
-      patternOmission(
-        pathWithin(destination, file) || file,
-        pattern,
-        `outside the supported ${dialect} subset.`,
-      ),
-    );
+  const omit = (reason: string) => {
+    omitted.push(patternOmission(pathWithin(destination, file) || file, pattern, reason));
     return [];
-  }
+  };
+  const translated = translatePattern(pattern, dialect);
+  if (translated === undefined) return omit(`outside the supported ${dialect} subset.`);
   if (dialect === "prettier" && expandPrettier) {
     const basename = !translated.includes("/");
     const variants = [basename ? `**/${translated}` : translated];
@@ -313,34 +314,17 @@ function rebasePattern(
   pattern = translated;
   if (dialect === "editorconfig" && !pattern.includes("/")) pattern = `**/${pattern}`;
   const source = path.dirname(file);
-  const prefix = posixPath(path.relative(destination, source));
   const local = pattern.replace(/^\//, "");
-  if (!escapesRoot(prefix)) return [prefix ? `${prefix}/${local}` : local];
-  const subtree = posixPath(path.relative(source, destination));
-  if (escapesRoot(subtree)) {
-    omitted.push(
-      patternOmission(
-        pathWithin(destination, file) || file,
-        pattern,
-        "unrelated source directory.",
-      ),
-    );
-    return [];
-  }
+  const prefix = pathWithin(destination, source);
+  if (prefix !== undefined) return [prefix ? `${prefix}/${local}` : local];
+  // Neither directory holds the other, as also for two drives on Windows.
+  const subtree = pathWithin(source, destination);
+  if (subtree === undefined) return omit("unrelated source directory.");
   // Consume the destination's literal path in the glob's finite-state matcher.
   // A globstar can consume a component or leave it for the following component.
   const results: string[] = [];
   const matcher = new Minimatch(local, { dot: true });
-  if (matcher.negate || matcher.comment) {
-    omitted.push(
-      patternOmission(
-        pathWithin(destination, file) || file,
-        pattern,
-        "cannot express its subtree intersection.",
-      ),
-    );
-    return [];
-  }
+  if (matcher.negate || matcher.comment) return omit("cannot express its subtree intersection.");
   for (const parts of patternRows(matcher)) {
     let states = new Set([0]);
     const closure = () => {
@@ -371,8 +355,10 @@ function rebasePattern(
   return [...new Set(results)];
 }
 
+/** An EditorConfig section's pattern, or a setting that conversion reads. */
 type EditorLine = { pattern: string } | { key: string; value: string };
 
+/** What a line of an `.editorconfig` holds for conversion, or undefined for nothing. */
 function editorLine(line: string): EditorLine | undefined {
   const section = /^\s*\[(.*)\]\s*$/.exec(line);
   if (section) return { pattern: section[1]! };
