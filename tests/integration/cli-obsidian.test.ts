@@ -313,7 +313,7 @@ describe("in an Obsidian vault, without a named dialect", () => {
     expect(await readFile(path.join(root, "note.md"), "utf8")).toBe("A _note_ of two lines.\n");
     // Such a file does not end the search for the workspace root either.
     const outer = await fixture({ "docs/.obsidian": "", "docs/guide/page.md": "A page.\n" });
-    expect((await loadConfig(path.join(outer, "docs/guide"))).root).toBe(outer);
+    expect((await loadConfig({ start: path.join(outer, "docs/guide") })).root).toBe(outer);
   });
   it.each([
     ["cut short", '{ "strictLineBreaks": tru', "not valid JSON"],

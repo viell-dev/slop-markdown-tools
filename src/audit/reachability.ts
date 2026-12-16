@@ -145,7 +145,7 @@ export async function auditReachability(options: ReachabilityOptions): Promise<R
       continue;
     }
     const { options: processOptions, dialect, vitepress } = await context.targetOptions(name);
-    const document = parse(source, dialect, name, options.plugins, vitepress);
+    const document = parse(source, { dialect, path: name, plugins: options.plugins, vitepress });
     scanned.push(name);
     const { links, limits } = navigation(document);
     for (const limit of limits)

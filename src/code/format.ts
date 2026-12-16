@@ -4,11 +4,11 @@ import {
   format,
   lint,
   applyEdits,
+  parseOptions,
   semanticFingerprint,
   semanticFingerprintWithCode,
 } from "../core/engine.js";
 import { semanticFingerprintWithFrontMatter } from "../core/semantics.js";
-import type { Toml } from "./front-matter.js";
 import { frontmatterEnd } from "../syntax/vitepress/reader.js";
 import { frontMatterEdits, frontMatterBody } from "./front-matter.js";
 import { diagnostic, sortDiagnostics } from "../core/diagnostics.js";
@@ -18,6 +18,7 @@ import { suppressions } from "../core/directives.js";
 import { covers, holds, moved } from "../core/scope.js";
 import { parse, otherReading, range, splitByteOrderMark } from "../syntax/parse.js";
 import { codeFence } from "../syntax/fences.js";
+import type { Toml } from "../syntax/front-matter.js";
 import { lineEnding, lineStarts } from "../syntax/source.js";
 import { walk } from "../syntax/walk.js";
 import { codeEdits } from "./fences.js";
@@ -104,9 +105,8 @@ export async function formatWithCode(
     );
   let output = first.output;
   const mark = splitByteOrderMark(output)[0];
-  const parseDocument = (text: string) =>
-    parse(text, config.dialect, options.path, options.plugins, config.vitepress);
-  let document = parseDocument(output);
+  const parsing = parseOptions(options, config);
+  let document = parse(output, parsing);
   let nodes = blocks(document);
   let suppressed = suppressions(document);
   let scope = first.scope;
@@ -172,7 +172,7 @@ export async function formatWithCode(
     let accepted = false;
     for (const edits of candidate.choices) {
       const bare = applyEdits(document.source, edits);
-      const tried = parseDocument(bare);
+      const tried = parse(bare, parsing);
       if (semanticFingerprint(tried, options.workspace) !== expected) continue;
       const full = edits.map((edit) => ({
         ...edit,

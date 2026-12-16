@@ -195,9 +195,9 @@ describe("configuration and plugins", () => {
   ])("says what is wrong with %j by setting name", (value, problem) => {
     expect(() => validateConfig(value)).toThrow(new Error(`Invalid configuration: ${problem}`));
   });
-  it("takes one options object, and says so for the prereleases' form", () => {
+  it("takes one options object, and says so for a configuration in its place", () => {
     const message =
-      "resolveConfig takes one options object, { path, config, plugins, defaultDialect }, since mdrefine 0.2.0.";
+      "resolveConfig takes one options object, { path, config, plugins, defaultDialect }; pass a configuration as its config.";
     const call = resolveConfig as (...parameters: unknown[]) => unknown;
     expect(() => call({ extends: [] })).toThrow(new TypeError(message));
     expect(() => call({ dialect: "github" })).toThrow(new TypeError(message));
@@ -310,7 +310,11 @@ describe("the dialect assumed when none is named", () => {
     try {
       const workspace = createWorkspace({ "note.md": "", "target.md": "# Title\n" });
       expect(workspace.resolve("note.md", "target.md#title", "github").fragmentExists).toBe(true);
-      expect(spy).toHaveBeenCalledExactlyOnceWith("# Title\n", "github", "target.md");
+      expect(spy).toHaveBeenCalledExactlyOnceWith("# Title\n", {
+        dialect: "github",
+        path: "target.md",
+        vitepress: undefined,
+      });
     } finally {
       spy.mockRestore();
     }

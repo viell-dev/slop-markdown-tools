@@ -9,7 +9,10 @@ async function converted(cli2: object, destination: (folder: string) => string) 
   const folder = await mkdtemp(path.join(os.tmpdir(), "mdrefine-competitor-"));
   try {
     await writeFile(path.join(folder, ".markdownlint-cli2.jsonc"), JSON.stringify(cli2));
-    const report = await loadCompetitorConfig([folder], false, destination(folder));
+    const report = await loadCompetitorConfig({
+      directories: [folder],
+      destination: destination(folder),
+    });
     return { report, file: path.join(folder, ".markdownlint-cli2.jsonc") };
   } finally {
     await rm(folder, { recursive: true, force: true });

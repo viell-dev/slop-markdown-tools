@@ -10,6 +10,7 @@ import { protectedVitePress } from "../syntax/vitepress/projection.js";
 import { setting } from "../config/resolve.js";
 import { shown } from "../config/problems.js";
 import { parse, splitByteOrderMark } from "../syntax/parse.js";
+import type { ParseOptions } from "../syntax/parse.js";
 import { ambiguousObsidianEdit } from "../syntax/obsidian-boundaries.js";
 import { lineIndex, lineStarts } from "../syntax/source.js";
 import { suppressions } from "./directives.js";
@@ -252,6 +253,15 @@ function located(diagnostics: Diagnostic[], mark: string): Diagnostic[] {
       : {}),
   }));
 }
+/** How `parse` reads the document of `options` under the configuration resolved from them. */
+export function parseOptions(options: ProcessOptions, config: ResolvedConfig): ParseOptions {
+  return {
+    dialect: config.dialect,
+    path: options.path,
+    plugins: options.plugins,
+    vitepress: config.vitepress,
+  };
+}
 /**
  * `options` with the configuration that compatibility mode derives from the
  * other tools' comments in `text`, which has no byte order marks.
@@ -259,10 +269,7 @@ function located(diagnostics: Diagnostic[], mark: string): Diagnostic[] {
 function configuredOptions(text: string, options: ProcessOptions): ProcessOptions {
   if (!options.compatibility) return options;
   const initial = prepare(options).config;
-  return configuredComments(
-    parse(text, initial.dialect, options.path, options.plugins, initial.vitepress),
-    options,
-  );
+  return configuredComments(parse(text, parseOptions(options, initial)), options);
 }
 /**
  * The diagnostics of the enabled rules for `source`, sorted by position. A rule
@@ -275,7 +282,7 @@ export function lint(source: string, options: ProcessOptions = {}): Diagnostic[]
   const [mark, text] = splitByteOrderMark(source);
   options = configuredOptions(text, options);
   const { config, rules } = prepare(options);
-  const document = parse(text, config.dialect, options.path, options.plugins, config.vitepress);
+  const document = parse(text, parseOptions(options, config));
   const diagnostics = inspect(document, config, rules, host(options.workspace), undefined, options);
   // Ranges count the marks, and the document's positions do not.
   const scope =
@@ -388,7 +395,8 @@ function formatText(
   const hosted = host(options.workspace);
   const { workspace } = hosted;
   let output = source;
-  let document = parse(source, config.dialect, options.path, options.plugins, config.vitepress);
+  const parsing = parseOptions(options, config);
+  let document = parse(source, parsing);
   // Where edits may apply, in the positions of the current output.
   const initial = ranges && widen(document.tree, source, ranges);
   let scope = initial;
@@ -405,13 +413,7 @@ function formatText(
   let fingerprint: string | undefined;
   /** `candidate` parsed, and whether it means what the original document means. */
   const check = (candidate: string) => {
-    const parsed = parse(
-      candidate,
-      config.dialect,
-      options.path,
-      options.plugins,
-      config.vitepress,
-    );
+    const parsed = parse(candidate, parsing);
     // Every document accepted so far means what the original means, so the current one serves.
     fingerprint ??= semanticFingerprint(document, workspace);
     return {

@@ -192,7 +192,7 @@ describe("paths and configuration files that cannot be used", () => {
       const empty = run(root, [...args.slice(0, -1), "--config", "", ...args.slice(-1)]);
       expect({ ...empty, pid: 0 }, args.join(" ")).toEqual({ ...found, pid: 0 });
     }
-    expect(await loadConfig(root, "")).toEqual(await loadConfig(root));
+    expect(await loadConfig({ start: root, file: "" })).toEqual(await loadConfig({ start: root }));
   });
   it("finds JavaScript configuration files and loads them as Node.js reads them", async () => {
     const esm = 'export default { rules: { "style/emphasis": "off" } };\n';

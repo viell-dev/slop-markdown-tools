@@ -250,7 +250,12 @@ async function workspace(flags: Flags) {
       ? await loadConfigWithoutFile(start, document, flags.root).catch((error: unknown) => {
           throw cutOff(error, document);
         })
-      : await loadConfig(start, flags.config, flags.competitorConfig, flags.root);
+      : await loadConfig({
+          start,
+          file: flags.config,
+          competitorFallback: flags.competitorConfig,
+          root: flags.root,
+        });
   // Notices about the run, not findings: --quiet leaves them out, as it leaves out warnings.
   if (loaded.conversion && !flags.quiet)
     for (const line of competitorNotices(loaded.conversion, loaded.root))
@@ -966,7 +971,11 @@ configCommand
           throw new Error(
             `Existing mdrefine configuration: ${shown(path.join(destination, name))}; config convert --write creates one only where there is none.`,
           );
-    const report = await loadCompetitorConfig(search.directories, true, destination);
+    const report = await loadCompetitorConfig({
+      directories: search.directories,
+      executeScripts: true,
+      destination,
+    });
     if (!report) throw new Error("No markdownlint or Prettier configuration found.");
     if (!report.sources.length)
       throw new Error(
@@ -1006,12 +1015,12 @@ program
       import("../core/rule-registry.js"),
     ]);
     if (flags.root !== undefined) await checkRoot(flags.root);
-    const loaded = await loadConfig(
-      path.resolve(flags.root ?? "."),
+    const loaded = await loadConfig({
+      start: path.resolve(flags.root ?? "."),
       // `rules` has no --no-config.
-      flags.config || undefined,
-      flags.competitorConfig,
-    );
+      file: flags.config || undefined,
+      competitorFallback: flags.competitorConfig,
+    });
     const { plugins } = loaded;
     // Sorted by ID, as the rules reference lists them, plugin rules among the built-in ones.
     const rules = Object.entries(ruleRegistry(plugins))

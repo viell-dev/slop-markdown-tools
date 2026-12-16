@@ -164,16 +164,59 @@ export async function searchConfig(start: string, configs = true) {
   }
   return { directories, file, fallbackRoot };
 }
+/** What `loadConfig` loads, and from where. */
+export interface LoadConfigOptions {
+  /**
+   * The directory that the search for a configuration file starts in, going
+   * up; the current directory when omitted. Not used with `file`.
+   */
+  start?: string | undefined;
+  /**
+   * The configuration file to load instead of searching for one, absolute or
+   * relative to the current directory. An empty name searches, as none does.
+   */
+  file?: string | undefined;
+  /**
+   * Whether to convert markdownlint and Prettier configuration, without
+   * running any, when the search finds no mdrefine configuration; `true` when
+   * omitted.
+   */
+  competitorFallback?: boolean | undefined;
+  /**
+   * The workspace root, which converted file patterns become relative to. When
+   * omitted, it is the configuration file's directory, else the repository or
+   * vault where the search stopped, else `start`.
+   */
+  root?: string | undefined;
+}
 /**
- * Search for and load mdrefine settings; optionally convert competitor data without executing it.
- * An explicit workspace root also sets the base for converted file patterns.
+ * Search for and load mdrefine settings as the CLI does, or convert competitor
+ * configuration in their place, without running it.
  */
-export async function loadConfig(
+export function loadConfig(options?: LoadConfigOptions): Promise<LoadedConfig>;
+/** @deprecated Pass one options object: `{ start, file, competitorFallback, root }`. */
+export function loadConfig(
   start: string,
   explicit?: string,
-  competitorFallback = true,
+  competitorFallback?: boolean,
   workspaceRoot?: string,
+): Promise<LoadedConfig>;
+export function loadConfig(
+  options: LoadConfigOptions | string = {},
+  file?: string,
+  competitorFallback?: boolean,
+  root?: string,
 ): Promise<LoadedConfig> {
+  return load(
+    typeof options === "string" ? { start: options, file, competitorFallback, root } : options,
+  );
+}
+async function load({
+  start = ".",
+  file: explicit,
+  competitorFallback = true,
+  root: workspaceRoot,
+}: LoadConfigOptions): Promise<LoadedConfig> {
   const directories: string[] = [];
   let file = explicit ? path.resolve(explicit) : undefined;
   let fallbackRoot = path.resolve(start);
@@ -187,7 +230,11 @@ export async function loadConfig(
 
   if (!file && competitorFallback) {
     const { loadCompetitorConfig } = await import("./competitors.js");
-    const conversion = await loadCompetitorConfig(directories, false, fallbackRoot, true);
+    const conversion = await loadCompetitorConfig({
+      directories,
+      destination: fallbackRoot,
+      fallback: true,
+    });
     // Files that were found but could not be used contribute nothing, and the defaults apply.
     if (conversion && !conversion.sources.length)
       return { config: {}, plugins: [], root: fallbackRoot, conversion };

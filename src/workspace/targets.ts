@@ -206,12 +206,8 @@ export function createTargetIndex(
   ): Anchors | undefined {
     const source = textOf(target, value);
     if (source === undefined) return undefined;
-    return anchors(
-      options.dialect === "vitepress"
-        ? parse(source, "vitepress", name, [], options.vitepress)
-        : parse(source, options.dialect ?? fallbackDialect, name),
-      source,
-    );
+    const { dialect = fallbackDialect, vitepress } = options;
+    return anchors(parse(source, { dialect, path: name, vitepress }), source);
   }
   const includeText = (name: string): string | undefined => {
     let value = sources.has(name) ? sources.get(name) : foundSources.get(name);

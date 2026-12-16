@@ -278,13 +278,12 @@ export function convertReferences(
     if (!allowed(edit)) return undefined;
     edits.push(edit);
   }
-  const parsed = parse(
-    splice(source, edits),
-    document.dialect,
-    document.path,
+  const parsed = parse(splice(source, edits), {
+    dialect: document.dialect,
+    path: document.path,
     plugins,
-    document.vitepress,
-  );
+    vitepress: document.vitepress,
+  });
   return verifyReferenceConversion(document, parsed, conversions, additions, workspace)
     ? { document: parsed, edits }
     : undefined;

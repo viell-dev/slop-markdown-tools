@@ -311,13 +311,12 @@ export function hasSyntaxPlugins(document: Document): boolean {
  */
 export function reread(document: Document, text: string): Document {
   const reader = readers.get(document.tree);
-  return parse(
-    text,
-    document.dialect,
-    document.path,
-    reader?.plugins ?? [],
-    reader?.vitepress ?? document.vitepress,
-  );
+  return parse(text, {
+    dialect: document.dialect,
+    path: document.path,
+    plugins: reader?.plugins,
+    vitepress: reader?.vitepress ?? document.vitepress,
+  });
 }
 /** All parser-created front-matter roots, including alternate candidates. */
 const plainReadings = new WeakMap<Root, () => Root>();
@@ -391,13 +390,22 @@ export function unclosedFrontMatter(source: string): "---" | "+++" | undefined {
   return closing.test(source.slice(opening[0].length)) ? undefined : fence;
 }
 
+/** How `parse` reads a document. */
+export interface ParseOptions {
+  /** The dialect, or an alias such as `codeberg`; an unknown one is an error. */
+  dialect: DialectName;
+  /** The document's path relative to the workspace root; `document.md` when omitted. */
+  path?: string | undefined;
+  /** Plugin objects, whose syntax extensions are added. */
+  plugins?: readonly Plugin[] | undefined;
+  /** The VitePress site's syntax choices; ignored by other dialects. */
+  vitepress?: VitePressOptions | undefined;
+}
 /**
- * Parse a document in `dialect`, or the dialect that an alias such as
- * `codeberg` stands for, which the result holds; an unknown dialect is an
- * error. Byte order marks at the start of `source` are not part of the
- * document: the document's source starts after them, as the positions in the
- * tree count. `path` is the document's path relative to the workspace root,
- * and `plugins` add their syntax extensions.
+ * Parse a document as `options` says. The result's `dialect` is the one that an
+ * alias such as `codeberg` stands for. Byte order marks at the start of
+ * `source` are not part of the document: the document's source starts after
+ * them, as the positions in the tree count.
  *
  * Front matter whose `---` or `+++` closes it inside a code block, an HTML
  * block, or display math, opened by a line of the front matter, is read as
@@ -407,12 +415,30 @@ export function unclosedFrontMatter(source: string): "---" | "+++" | undefined {
  * document whose first line would open front matter that no line closes is
  * read without the front matter extension, as renderers read it (issue #278).
  */
+export function parse(source: string, options: ParseOptions): Document;
+/** The same with the options given one by one, where the dialect alone is often enough. */
 export function parse(
   source: string,
   dialect: DialectName,
-  path = "document.md",
-  plugins: readonly Plugin[] = [],
-  vitepress: VitePressOptions = {},
+  path?: string,
+  plugins?: readonly Plugin[],
+  vitepress?: VitePressOptions,
+): Document;
+export function parse(
+  source: string,
+  options: ParseOptions | DialectName,
+  path?: string,
+  plugins?: readonly Plugin[],
+  vitepress?: VitePressOptions,
+): Document {
+  return parseDocument(
+    source,
+    typeof options === "object" ? options : { dialect: options, path, plugins, vitepress },
+  );
+}
+function parseDocument(
+  source: string,
+  { dialect, path = "document.md", plugins = [], vitepress = {} }: ParseOptions,
 ): Document {
   const read = knownDialect(dialect);
   const remember = (document: Document) => {

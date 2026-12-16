@@ -349,7 +349,7 @@ describe("filesystem safeguards", () => {
   });
   it("finds the vault boundary when invoked from a subdirectory", async () => {
     const root = await fixture({ ".obsidian/app.json": "{}", "sub/note.md": "text" });
-    expect((await loadConfig(path.join(root, "sub"))).root).toBe(root);
+    expect((await loadConfig({ start: path.join(root, "sub") })).root).toBe(root);
   });
   it.each(["defaults", "fallback", "native", "explicit"] as const)(
     "uses an explicit loader workspace root with %s (#791)",
@@ -359,9 +359,9 @@ describe("filesystem safeguards", () => {
       if (kind === "native" || kind === "explicit") files["mdrefine.config.json"] = "{}";
       const root = await fixture(files);
       const child = path.join(root, "sub");
-      const explicit = kind === "explicit" ? path.join(root, "mdrefine.config.json") : undefined;
-      expect((await loadConfig(child, explicit)).root).toBe(root);
-      expect((await loadConfig(child, explicit, true, child)).root).toBe(child);
+      const file = kind === "explicit" ? path.join(root, "mdrefine.config.json") : undefined;
+      expect((await loadConfig({ start: child, file })).root).toBe(root);
+      expect((await loadConfig({ start: child, file, root: child })).root).toBe(child);
     },
   );
   it("recognizes a vault by its .obsidian folder", async () => {
