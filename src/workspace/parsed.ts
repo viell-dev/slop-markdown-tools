@@ -57,7 +57,9 @@ export interface ParsedAhead {
 /**
  * About how many bytes a parsed document takes in memory. Its tree decides,
  * whose nodes take 190 to 490 bytes each, and not the length of its text: prose
- * has a node for every 30 characters, and a table of short cells one for every 2.
+ * has a node for every 30 characters, and a table of short cells one for every
+ * 2. Some documents take several times as much, such as one whose text is a
+ * paragraph of thousands of lines, which the parser joins from pieces.
  */
 function size(document: Document): number {
   let nodes = 0;
@@ -70,20 +72,37 @@ function size(document: Document): number {
   if (file !== document.tree) walk(file, count);
   return 400 * nodes + 2 * document.source.length;
 }
+export interface ParsedAheadOptions {
+  /** How many bytes the kept documents may take in all, as `size` estimates them. */
+  limit?: number;
+  /**
+   * Whether the run is short of memory, which releases the kept documents. It
+   * bounds what they take where the estimate falls short.
+   */
+  short?: () => boolean;
+}
 /**
- * How many bytes the documents kept for later turns may take in all. One that
- * does not fit is parsed again on its turn.
+ * For a run that processes every one of `names` once. A document that is not
+ * kept is parsed again on its turn.
  */
-const keptSize = 60_000_000;
-/** For a run that processes every one of `names` once. */
-export function parsedAhead(names: readonly string[], limit = keptSize): ParsedAhead {
+export function parsedAhead(
+  names: readonly string[],
+  { limit = 60_000_000, short = () => false }: ParsedAheadOptions = {},
+): ParsedAhead {
   const waiting = new Set(names);
   const kept = new Map<string, { document: Document; bytes: number }>();
   let total = 0;
+  /** Release the kept documents when memory is short, and say whether it is. */
+  const release = () => {
+    if (!short()) return false;
+    kept.clear();
+    total = 0;
+    return true;
+  };
   return {
     keep(document) {
       const { path } = document;
-      if (!waiting.has(path) || kept.has(path)) return;
+      if (!waiting.has(path) || kept.has(path) || release()) return;
       const bytes = size(document);
       if (total + bytes > limit) return;
       kept.set(path, { document, bytes });
@@ -92,10 +111,12 @@ export function parsedAhead(names: readonly string[], limit = keptSize): ParsedA
     take(source, dialect, path) {
       waiting.delete(path);
       const own = kept.get(path);
-      if (!own) return undefined;
-      kept.delete(path);
-      total -= own.bytes;
-      return reads(own.document, source, dialect, path) ? own.document : undefined;
+      if (own) {
+        kept.delete(path);
+        total -= own.bytes;
+      }
+      release();
+      return own && reads(own.document, source, dialect, path) ? own.document : undefined;
     },
   };
 }

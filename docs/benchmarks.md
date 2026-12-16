@@ -161,10 +161,13 @@ text and diagnostics, and the anchors of every document that a link points into.
 A document parsed for a link before its own turn stays in memory until then, so
 that it is parsed once. The documents kept this way take at most about 60 MB by
 the tool's estimate, which counts the nodes of their syntax trees; a document
-that does not fit is parsed again on its turn. The tool also keeps, in the
-Obsidian dialect, about 70 bytes per file of the workspace, attachments
-included, for finding notes by name. The figure depends on when Node.js reclaims
-memory, so it is an upper bound.
+that does not fit is parsed again on its turn. Unusual documents, such as a
+paragraph of thousands of lines, take more than estimated, so the tool also
+releases the kept documents while it uses more than a fifth of the heap limit
+that Node.js reports. The tool also keeps, in the Obsidian dialect, about 70
+bytes per file of the workspace, attachments included, for finding notes by
+name. The figure depends on when Node.js reclaims memory, so it is an upper
+bound.
 
 ### Larger documents
 

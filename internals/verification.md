@@ -246,9 +246,10 @@ with unit evidence in the separate `Unit coverage` job; other matrix jobs run
   counts parses: a document shared between the engine and a link check is parsed
   once, and again wherever the two would read it differently.
   `workspace-memory.test.ts` measures the documents that a run keeps for later
-  turns against their limit, for trees with many nodes for their text.
-  `wrap.test.ts` covers isolated rereading with syntax plugins in CommonMark and
-  VitePress, including body paragraphs beginning with `---`.
+  turns against their limit, for trees with many nodes for their text, and runs
+  the command line with a small heap over documents that take more than
+  estimated. `wrap.test.ts` covers isolated rereading with syntax plugins in
+  CommonMark and VitePress, including body paragraphs beginning with `---`.
   `large-inputs.test.ts` formats documents beyond the engine's argument limits,
   each in its own process. Every pull request. The parser's deterministic unit
   work gates fail on the original algorithms; its public timing checks are broad

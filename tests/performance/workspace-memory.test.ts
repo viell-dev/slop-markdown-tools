@@ -10,6 +10,7 @@ import type { Dialect, Document } from "../../src/index.js";
 import { headingAttributes } from "../../src/workspace/heading-attributes.js";
 import { createRunWorkspace } from "../../src/workspace/index.js";
 import { parsedAhead, shareParsed } from "../../src/workspace/parsed.js";
+import { fixture } from "../support/cli.js";
 import { checkMemoryAnchors, collectGarbage, memoryFixture } from "../support/workspace-memory.mjs";
 vi.mock("yaml", async (importOriginal) => {
   const actual = await importOriginal<typeof import("yaml")>();
@@ -138,7 +139,7 @@ it.each([
     const names = Array.from({ length: 12 }, (_, i) => `b${i}.md`);
     const files: Record<string, string> = { "a.md": names.map((n) => `[b](${n}#b)\n`).join("") };
     for (const name of names) files[name] = "# B\n\n" + body;
-    const ahead = parsedAhead(Object.keys(files), limit);
+    const ahead = parsedAhead(Object.keys(files), { limit });
     const workspace = createRunWorkspace(files, {}, ahead);
     shareParsed(workspace, ahead);
     await collectGarbage();
@@ -158,6 +159,28 @@ it.each([
   },
   60_000,
 );
+
+it("finishes a run with a small heap whose kept documents take more than estimated (#1058)", async () => {
+  // Read as front matter, the list is one node. GitHub's file view reads it as a list, in a
+  // second tree that takes most of a megabyte, so 60 of them do not fit in this heap.
+  const body = "---\n" + "- a\n".repeat(1000) + "---\n\n# B\n";
+  const names = Array.from({ length: 60 }, (_, i) => `b${i}.md`);
+  const root = await fixture({
+    "mdrefine.config.json": JSON.stringify({ rules: { "links/valid": "error" } }),
+    "a.md": names.map((name) => `[b](${name}#b)\n`).join(""),
+    ...Object.fromEntries(names.map((name) => [name, body])),
+  });
+  const cli = fileURLToPath(new URL("../../dist/cli/main.js", import.meta.url));
+  const finished = spawnSync(process.execPath, ["--max-old-space-size=64", cli, "lint"], {
+    cwd: root,
+    encoding: "utf8",
+    windowsHide: true,
+    timeout: 110_000,
+  });
+  expect(finished.error, finished.stderr).toBeUndefined();
+  expect(finished.status, finished.stderr).toBe(0);
+  expect(finished.stdout + finished.stderr).toContain("61 file(s) linted");
+}, 120_000);
 
 it("keeps paired file anchors without either Markdown reading or the YAML AST", async () => {
   const held: WeakRef<object>[] = [];

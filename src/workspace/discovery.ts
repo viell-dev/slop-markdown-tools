@@ -1,6 +1,7 @@
 import { access, stat } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
+import { getHeapStatistics } from "node:v8";
 import { resolveConfig } from "../config/resolve.js";
 import type {
   Config,
@@ -114,6 +115,15 @@ export function discoverWorkspace(options: DiscoverOptions): Promise<WorkspaceDi
   return discoverFrom(options, path.resolve(options.root));
 }
 /**
+ * Whether objects take more than a fifth of the memory that Node.js reports as
+ * its limit. The report exceeds what a run can use: Node.js 24 adds 192 MiB to
+ * `--max-old-space-size`, so a fifth is half of a heap of 128 MiB.
+ */
+function shortOfMemory(): boolean {
+  const { used_heap_size: used, heap_size_limit: limit } = getHeapStatistics();
+  return used > limit / 5;
+}
+/**
  * The same, with relative inputs and exclusions resolved from `base`. Without
  * `ignoreDocuments`, ignore rules do not leave out the supplied documents, as
  * for text from stdin without a path of its own. With `processAll`, the caller
@@ -202,7 +212,10 @@ export async function discoverContext(
   const indexes = new Map<string, Workspace>();
   const views = new WeakMap<Workspace, Map<Vault, Workspace>>();
   // A plugin's syntax makes every turn read its document anew, so none is kept for it.
-  const ahead = processAll && !extendSyntax(options.plugins) ? parsedAhead(selected) : undefined;
+  const ahead =
+    processAll && !extendSyntax(options.plugins)
+      ? parsedAhead(selected, { short: shortOfMemory })
+      : undefined;
   // Links into folders that discovery does not enter are checked on disk.
   const lookup = unlistedLookup(set);
   function index(dialect: Dialect, vitepress: VitePressOptions): Workspace {
