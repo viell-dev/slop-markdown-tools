@@ -160,27 +160,37 @@ it.each([
   60_000,
 );
 
-it("finishes a run with a small heap whose kept documents take more than estimated (#1058)", async () => {
-  // Read as front matter, the list is one node. GitHub's file view reads it as a list, in a
-  // second tree that takes most of a megabyte, so 60 of them do not fit in this heap.
-  const body = "---\n" + "- a\n".repeat(1000) + "---\n\n# B\n";
-  const names = Array.from({ length: 60 }, (_, i) => `b${i}.md`);
-  const root = await fixture({
-    "mdrefine.config.json": JSON.stringify({ rules: { "links/valid": "error" } }),
-    "a.md": names.map((name) => `[b](${name}#b)\n`).join(""),
-    ...Object.fromEntries(names.map((name) => [name, body])),
-  });
-  const cli = fileURLToPath(new URL("../../dist/cli/main.js", import.meta.url));
-  const finished = spawnSync(process.execPath, ["--max-old-space-size=64", cli, "lint"], {
-    cwd: root,
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 110_000,
-  });
-  expect(finished.error, finished.stderr).toBeUndefined();
-  expect(finished.status, finished.stderr).toBe(0);
-  expect(finished.stdout + finished.stderr).toContain("61 file(s) linted");
-}, 120_000);
+it.each([
+  ["a document with a heap of the usual size", 2048, 0, true],
+  ["nothing once a fifth of such a heap is in use", 2048, 70, false],
+  ["nothing with a small heap, which a large document may need for itself", 512, 0, false],
+])(
+  "keeps for a later turn %s (#1058)",
+  async (_name, heap, arrays, kept) => {
+    const root = await fixture({ "a.md": "[b](b.md#b)\n", "b.md": "# B\n" });
+    const dist = new URL("../../dist/", import.meta.url).href;
+    const script = `
+    const { discoverFrom } = await import("${dist}workspace/discovery.js");
+    const { sharedParsed } = await import("${dist}workspace/parsed.js");
+    const { lint } = await import("${dist}index.js");
+    const options = { root: process.cwd(), config: { rules: { "links/valid": "error" } } };
+    // Arrays of 8 MB each.
+    const filler = Array.from({ length: ${arrays} }, () => new Array(1_000_000).fill(0));
+    const run = await discoverFrom(options, options.root, { processAll: true });
+    const a = run.options("a.md");
+    lint(run.read("a.md"), a);
+    const b = sharedParsed(a.workspace).take(run.read("b.md"), "github", "b.md");
+    process.stdout.write(String(b !== undefined && filler.length === ${arrays}));`;
+    const finished = spawnSync(
+      process.execPath,
+      [`--max-old-space-size=${heap}`, "--input-type=module", "--eval", script],
+      { cwd: root, encoding: "utf8", windowsHide: true, timeout: 45_000 },
+    );
+    expect(finished.stderr).toBe("");
+    expect(finished.stdout).toBe(String(kept));
+  },
+  60_000,
+);
 
 it("keeps paired file anchors without either Markdown reading or the YAML AST", async () => {
   const held: WeakRef<object>[] = [];

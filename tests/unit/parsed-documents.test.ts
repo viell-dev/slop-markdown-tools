@@ -97,7 +97,11 @@ describe("a document parsed as a target before its turn (#1058)", () => {
     "is released when memory is short as the run %s",
     (event) => {
       let short = false;
-      const ahead = parsedAhead(["a.md", "b.md", "c.md"], { short: () => short });
+      // The limit has room for one document.
+      const ahead = parsedAhead(["a.md", "b.md", "c.md", "d.md"], {
+        limit: 1_500,
+        short: () => short,
+      });
       const keep = (path: string) => {
         ahead.keep(parse("# B\n", { dialect: "github", path }));
       };
@@ -106,8 +110,12 @@ describe("a document parsed as a target before its turn (#1058)", () => {
       if (event.startsWith("keeps")) keep("c.md");
       else ahead.take("", "github", "a.md");
       short = false;
+      keep("d.md");
       for (const path of ["b.md", "c.md"])
         expect(ahead.take("# B\n", "github", path)).toBeUndefined();
+      // Its own turn still gets a document when memory is short.
+      short = true;
+      expect(ahead.take("# B\n", "github", "d.md")?.path).toBe("d.md");
     },
   );
   it("is measured by its syntax tree rather than by its length", () => {

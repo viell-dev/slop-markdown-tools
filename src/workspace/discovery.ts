@@ -115,13 +115,13 @@ export function discoverWorkspace(options: DiscoverOptions): Promise<WorkspaceDi
   return discoverFrom(options, path.resolve(options.root));
 }
 /**
- * Whether objects take more than a fifth of the memory that Node.js reports as
- * its limit. The report exceeds what a run can use: Node.js 24 adds 192 MiB to
- * `--max-old-space-size`, so a fifth is half of a heap of 128 MiB.
+ * Whether memory is too short to keep a document that can be parsed again: always
+ * with a heap limit under 1 GiB, where a large document may need all of it for
+ * its own parse, and otherwise once a fifth of the limit is in use.
  */
 function shortOfMemory(): boolean {
   const { used_heap_size: used, heap_size_limit: limit } = getHeapStatistics();
-  return used > limit / 5;
+  return limit < 2 ** 30 || used > limit / 5;
 }
 /**
  * The same, with relative inputs and exclusions resolved from `base`. Without
