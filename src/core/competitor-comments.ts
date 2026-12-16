@@ -63,8 +63,15 @@ function comments(document: Document) {
   });
   return result.sort((a, b) => a.start - b.start);
 }
-/** File-wide JSON is converted with the same mapping as the original data. */
-export function configuredComments(document: Document, options: ProcessOptions): ProcessOptions {
+/**
+ * File-wide JSON is converted with the same mapping as the original data.
+ * `read` parses `source`, which is needed only when it may hold such JSON.
+ */
+export function configuredComments(
+  source: string,
+  options: ProcessOptions,
+  read: () => Document,
+): ProcessOptions {
   if (options.onCompatibilityWarning) {
     const emit = options.onCompatibilityWarning;
     const seen = new Set<string>();
@@ -79,8 +86,7 @@ export function configuredComments(document: Document, options: ProcessOptions):
     };
   }
   const compat = options.compatibility;
-  if (!compat?.markdownlint || !document.source.includes("markdownlint-configure-file"))
-    return options;
+  if (!compat?.markdownlint || !source.includes("markdownlint-configure-file")) return options;
   const canonical = (values: Record<string, unknown>) => {
     const result: Record<string, unknown> = {};
     for (const [name, value] of Object.entries(values)) {
@@ -92,7 +98,7 @@ export function configuredComments(document: Document, options: ProcessOptions):
   };
   const original = canonical(compat.markdownlint);
   let markdownlint = original;
-  for (const comment of comments(document)) {
+  for (const comment of comments(read())) {
     const match = /^<!--\s*markdownlint-configure-file\s+([\s\S]*?)\s*-->$/.exec(comment.value);
     if (!match) continue;
     try {

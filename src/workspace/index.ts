@@ -1,5 +1,6 @@
 import type { Workspace } from "../core/types.js";
 import type { WorkspaceSource, WorkspaceOptions } from "./types.js";
+import type { ParsedAhead } from "./parsed.js";
 import { createTargetIndex } from "./targets.js";
 import { resolveLink } from "./resolver.js";
 
@@ -19,7 +20,15 @@ export function createWorkspace(
   files: Record<string, WorkspaceSource>,
   options: WorkspaceOptions = {},
 ): Workspace {
-  const index = createTargetIndex(files, options);
+  return createRunWorkspace(files, options);
+}
+/** The same for a run that takes the documents its links parse `ahead` of their turn. */
+export function createRunWorkspace(
+  files: Record<string, WorkspaceSource>,
+  options: WorkspaceOptions,
+  ahead?: ParsedAhead,
+): Workspace {
+  const index = createTargetIndex(files, options, ahead);
   return {
     ...(options.strictLineBreaks === undefined
       ? {}

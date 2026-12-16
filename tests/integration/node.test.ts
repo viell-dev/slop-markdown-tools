@@ -1,7 +1,9 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { format, lint, unifiedDiff } from "../../src/index.js";
+import * as syntax from "../../src/syntax/parse.js";
+import { discoverFrom } from "../../src/workspace/discovery.js";
 import type { Config, Diagnostic } from "../../src/index.js";
 import { discoverWorkspace, loadCompetitorConfig, loadConfig } from "../../src/node.js";
 import { fixture, run, tree } from "../support/cli.js";
@@ -96,6 +98,34 @@ describe("configuration loaders for library hosts (mdrefine/node)", () => {
   });
 });
 describe("filesystem discovery for library hosts (mdrefine/node)", () => {
+  it("parses each document once for a host that processes them all, as the CLI does (#1058)", async () => {
+    const root = await fixture({
+      "a.md": "# A\n\n[a](#a), [b](docs/b.md#b) and [none](docs/b.md#none).\n",
+      "docs/b.md": "# B\n\n[a](../a.md#a)\n",
+      "vault/.obsidian/app.json": '{ "strictLineBreaks": true }',
+      "vault/One.md": "# One\n\n[[Two#Two]] and [[Two#None]]\n",
+      "vault/Two.md": "# Two\n\n[[One#One]]\n",
+    });
+    const options = { root, config: { extends: ["recommended"] } };
+    const process = (discovery: Awaited<ReturnType<typeof discoverWorkspace>>) => {
+      const spy = vi.spyOn(syntax, "parse");
+      try {
+        const findings = discovery.selected.map((name) =>
+          lint(discovery.read(name), discovery.options(name)),
+        );
+        return { findings, parses: spy.mock.calls.length };
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    const all = process(await discoverFrom(options, root, { processAll: true }));
+    const any = process(await discoverWorkspace(options));
+    expect(all.findings).toEqual(any.findings);
+    expect(all.findings.map((items) => items.length)).toEqual([1, 0, 1, 0]);
+    // One.md is a target only after its turn, when its document is gone.
+    expect(all.parses).toBe(4 + 1);
+    expect(any.parses).toBe(4 + 3);
+  });
   it.each(["attachments", "named", "supplied", "supplied-existing"])(
     "keeps inherited object names as ordinary %s link targets (#926)",
     async (mode) => {

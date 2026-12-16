@@ -11,6 +11,7 @@ import { setting } from "../config/resolve.js";
 import { shown } from "../config/problems.js";
 import { parse, splitByteOrderMark } from "../syntax/parse.js";
 import type { ParseOptions } from "../syntax/parse.js";
+import { resolveFrom, sharedParsed } from "../workspace/parsed.js";
 import { ambiguousObsidianEdit } from "../syntax/obsidian-boundaries.js";
 import { lineIndex, lineStarts } from "../syntax/source.js";
 import { suppressions } from "./directives.js";
@@ -85,19 +86,20 @@ interface Host {
   workspace?: Workspace;
   errors: Set<unknown>;
 }
-function host(workspace: Workspace | undefined): Host {
+/** `document` is the one that the run starts with, whose text the workspace's files hold. */
+function host(workspace: Workspace | undefined, document: Document): Host {
   const errors = new Set<unknown>();
-  return workspace ? { workspace: guarded(workspace, errors), errors } : { errors };
+  return workspace ? { workspace: guarded(workspace, document, errors), errors } : { errors };
 }
 /**
  * `workspace` as rules see it. What its `resolve` throws is added to `errors`:
  * such an error is the host's, such as a file that could not be read, and not
  * the rule's. Rules still see it as it was thrown.
  */
-function guarded(workspace: Workspace, errors: Set<unknown>): Workspace {
+function guarded(workspace: Workspace, document: Document, errors: Set<unknown>): Workspace {
   const resolve: Workspace["resolve"] = (...query) => {
     try {
-      return workspace.resolve(...query);
+      return resolveFrom(document, () => workspace.resolve(...query));
     } catch (error) {
       errors.add(error);
       throw error;
@@ -268,8 +270,21 @@ export function parseOptions(options: ProcessOptions, config: ResolvedConfig): P
  */
 function configuredOptions(text: string, options: ProcessOptions): ProcessOptions {
   if (!options.compatibility) return options;
-  const initial = prepare(options).config;
-  return configuredComments(parse(text, parseOptions(options, initial)), options);
+  return configuredComments(text, options, () =>
+    parse(text, parseOptions(options, prepare(options).config)),
+  );
+}
+/**
+ * The document of `text`, which has no byte order marks, to lint or format. A
+ * link check of the same run may have parsed it before.
+ */
+function opened(text: string, parsing: ParseOptions, workspace: Workspace | undefined): Document {
+  const { dialect, path = "document.md", plugins } = parsing;
+  const ahead = sharedParsed(workspace)?.take(text, dialect, path);
+  // Link checks parse without plugins, whose syntax extensions read a document differently.
+  return ahead && !plugins?.some((plugin) => plugin.syntax !== undefined)
+    ? ahead
+    : parse(text, parsing);
 }
 /**
  * The diagnostics of the enabled rules for `source`, sorted by position. A rule
@@ -282,8 +297,9 @@ export function lint(source: string, options: ProcessOptions = {}): Diagnostic[]
   const [mark, text] = splitByteOrderMark(source);
   options = configuredOptions(text, options);
   const { config, rules } = prepare(options);
-  const document = parse(text, parseOptions(options, config));
-  const diagnostics = inspect(document, config, rules, host(options.workspace), undefined, options);
+  const document = opened(text, parseOptions(options, config), options.workspace);
+  const hosted = host(options.workspace, document);
+  const diagnostics = inspect(document, config, rules, hosted, undefined, options);
   // Ranges count the marks, and the document's positions do not.
   const scope =
     options.ranges && widen(document.tree, document.source, shifted(options.ranges, -mark.length));
@@ -391,12 +407,12 @@ function formatText(
 ): FormatResult {
   options = configuredOptions(source, options);
   const { config, rules } = prepare(options);
-  // What the workspace throws stops formatting, as it stops `lint`.
-  const hosted = host(options.workspace);
-  const { workspace } = hosted;
   let output = source;
   const parsing = parseOptions(options, config);
-  let document = parse(source, parsing);
+  let document = opened(source, parsing, options.workspace);
+  // What the workspace throws stops formatting, as it stops `lint`.
+  const hosted = host(options.workspace, document);
+  const { workspace } = hosted;
   // Where edits may apply, in the positions of the current output.
   const initial = ranges && widen(document.tree, source, ranges);
   let scope = initial;

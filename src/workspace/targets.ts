@@ -7,6 +7,8 @@ import { fallbackDialect } from "../config/resolve.js";
 import { parse } from "../syntax/parse.js";
 import { refusal } from "./access.js";
 import { isNotUtf8 } from "./encoding.js";
+import { linkingDocument } from "./parsed.js";
+import type { ParsedAhead } from "./parsed.js";
 import type { WorkspaceSource, LookupResult, WorkspaceOptions } from "./types.js";
 import { vitepressAnchors, vitepressSlug } from "./vitepress.js";
 import type { VitePressAnchors } from "./vitepress.js";
@@ -31,11 +33,12 @@ export function isMarkdownName(name: string, dialect?: Dialect): boolean {
  * reads attribute blocks, which need a second parse, or the Forgejo and Gitea
  * anchors, and the forges never number anchors GitHub's way.
  *
- * Nothing else is kept. A parsed document takes many times the memory of its
- * source, and a workspace held one for every target until the run ended, so
- * each group is computed from a document that is parsed for it and released
- * with it. A workspace's links are almost always checked against one group, and
- * a check against another one parses the target once more.
+ * The workspace keeps nothing else. A parsed document takes many times the
+ * memory of its source, and a workspace held one for every target until the run
+ * ended, so each group is computed from a document that is parsed for it and
+ * released with it, or handed to `ahead` within its limit. A workspace's links
+ * are almost always checked against one group, and a check against another one
+ * parses the target once more.
  */
 interface Target {
   /** Whether the system refused to let the target's source be read, or it is not UTF-8 text. */
@@ -50,10 +53,14 @@ interface Target {
   forge?: ForgeAnchors;
   vitepress?: VitePressAnchors;
 }
-/** The workspace's targets and lazy indexes, independent of one link's resolution. */
+/**
+ * The workspace's targets and lazy indexes, independent of one link's
+ * resolution. `ahead` is given the documents that are parsed for their anchors.
+ */
 export function createTargetIndex(
   files: Record<string, WorkspaceSource>,
   options: WorkspaceOptions = {},
+  ahead?: ParsedAhead,
 ) {
   const sources = new Map(
     Object.entries(files).map(([name, source]) => [
@@ -180,10 +187,8 @@ export function createTargetIndex(
     return result;
   }
   /**
-   * One group of a Markdown target's anchors, from the target read and parsed
-   * for it; nothing keeps the parsed document. Undefined for a target that the
-   * system refuses to let be read, or whose text is not UTF-8, which is marked
-   * and not read again.
+   * A Markdown target's source, or undefined for one that the system refuses to
+   * let be read, or whose text is not UTF-8, which is marked and not read again.
    */
   function textOf(target: Target, value: string | (() => string)): string | undefined {
     if (target.unreadable) return undefined;
@@ -198,6 +203,10 @@ export function createTargetIndex(
     }
     return source;
   }
+  /**
+   * One group of a Markdown target's anchors, from the document that the link
+   * is in when it links to itself, or else from the target parsed for it.
+   */
   function compute<Anchors>(
     target: Target,
     value: string | (() => string),
@@ -207,7 +216,12 @@ export function createTargetIndex(
     const source = textOf(target, value);
     if (source === undefined) return undefined;
     const { dialect = fallbackDialect, vitepress } = options;
-    return anchors(parse(source, { dialect, path: name, vitepress }), source);
+    let document = linkingDocument(source, dialect, name);
+    if (!document) {
+      document = parse(source, { dialect, path: name, vitepress });
+      ahead?.keep(document);
+    }
+    return anchors(document, source);
   }
   const includeText = (name: string): string | undefined => {
     let value = sources.has(name) ? sources.get(name) : foundSources.get(name);

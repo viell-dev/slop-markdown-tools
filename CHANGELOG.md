@@ -25,6 +25,20 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   registration, and declare additional fields on `Toml` in `mdrefine`
   ([#1056](https://github.com/viell-dev/slop-markdown-tools/issues/1056)).
 
+### Changed
+
+- `mdrefine lint` and `mdrefine format` are faster where links have fragments. A
+  document that links to its own headings, or that an earlier document links
+  into, is parsed once instead of twice. Linting the documentation of Node.js
+  took 42 percent less time than with 0.9.2, that of Electron 25 and that of
+  ESLint 14 percent; formatting Electron's took 12 and ESLint's 6 percent less
+  ([#1058](https://github.com/viell-dev/slop-markdown-tools/issues/1058)).
+- Runs that use markdownlint or Prettier settings in place of an mdrefine
+  configuration no longer parse every document twice. With such settings,
+  linting Electron's documentation took 45 and ESLint's 36 percent less time,
+  including the change above
+  ([#1058](https://github.com/viell-dev/slop-markdown-tools/issues/1058)).
+
 ### Deprecated
 
 - `loadConfig` and `loadCompetitorConfig` take one options object. Passing the
