@@ -578,6 +578,14 @@ describe("blank space at the end of a footnote definition's text (#405)", () => 
     "Text[^1]\n\n[^1]: Note \n\nAfter\n",
     "Text[^1]\n\n[^1]: Note \r\n",
     "Text[^1]\n\n[^1]: Note ",
+    // Reading view ends the footnote at a link reference definition, where the
+    // parser reads more of the paragraph (#1063).
+    "Text[^1]\n\n[^1]: Note \n[ref]: /url\n",
+    "Text[^1]\n\n[^1]: Note\t\r\n[ref]: /url\r\n",
+    "Text[^1]\n\n[^1]: Note\n    more \n  [ref]: /url\n",
+    "Text[^1]\n\n[^1]: Note\n\n    Second \n[ref]: /url\n",
+    "Text[^1]\n\n[^1]: Note \n[ref]: /url\nmore\n",
+    "> Text[^1]\n>\n> [^1]: Note \n> [ref]: /url\n",
   ])("keeps %j as written in Obsidian", (source) => {
     kept(source, only(rule, "obsidian"));
   });
@@ -585,6 +593,12 @@ describe("blank space at the end of a footnote definition's text (#405)", () => 
     // On an earlier line or in an earlier paragraph, it shows as nothing.
     ["Text[^1]\n\n[^1]: Note \n    more\n", "Text[^1]\n\n[^1]: Note\n    more\n"],
     ["Text[^1]\n\n[^1]: Note \n\n    Second\n", "Text[^1]\n\n[^1]: Note\n\n    Second\n"],
+    [
+      "Text[^1]\n\n[^1]: Note \n    more\n[ref]: /url\n",
+      "Text[^1]\n\n[^1]: Note\n    more\n[ref]: /url\n",
+    ],
+    // Below a blank line, the definition leaves the paragraph a block of its own.
+    ["Text[^1]\n\n[^1]: Note \n\n    [ref]: /url\n", "Text[^1]\n\n[^1]: Note\n\n    [ref]: /url\n"],
     // After a list, the backreference follows the list.
     ["Text[^1]\n\n[^1]: Note\n\n    - item \n", "Text[^1]\n\n[^1]: Note\n\n    - item\n"],
     ["Text[^1] \n\n[^1]: Note\n", "Text[^1]\n\n[^1]: Note\n"],
@@ -592,9 +606,10 @@ describe("blank space at the end of a footnote definition's text (#405)", () => 
     expect(formatted(source, only(rule, "obsidian"))).toBe(output);
   });
   it("removes it in the other dialects", () => {
-    expect(formatted("Text[^1]\n\n[^1]: Note \n", only(rule, "github"))).toBe(
-      "Text[^1]\n\n[^1]: Note\n",
-    );
+    for (const below of ["", "[ref]: /url\n"])
+      expect(formatted(`Text[^1]\n\n[^1]: Note \n${below}`, only(rule, "github"))).toBe(
+        `Text[^1]\n\n[^1]: Note\n${below}`,
+      );
   });
 });
 
