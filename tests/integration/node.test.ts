@@ -4,9 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 import { format, lint, unifiedDiff } from "../../src/index.js";
 import * as syntax from "../../src/syntax/parse.js";
 import { discoverFrom } from "../../src/workspace/discovery.js";
-import type { Config, Diagnostic } from "../../src/index.js";
+import { sharedParsed } from "../../src/workspace/parsed.js";
+import type { Config, Diagnostic, Plugin } from "../../src/index.js";
 import { discoverWorkspace, loadCompetitorConfig, loadConfig } from "../../src/node.js";
 import { fixture, run, tree } from "../support/cli.js";
+import { emptySyntax } from "../support/syntax-plugins.js";
 
 const config: Config = { extends: ["recommended", "github"], ignore: ["drafts/**"] };
 const note = `${"A long line of prose in a vault. ".repeat(4).trim()}\nAnd *more*.\n`;
@@ -125,6 +127,14 @@ describe("filesystem discovery for library hosts (mdrefine/node)", () => {
     // One.md is a target only after its turn, when its document is gone.
     expect(all.parses).toBe(4 + 1);
     expect(any.parses).toBe(4 + 3);
+  });
+  it.each<[string, Plugin[], boolean]>([
+    ["keeps", [{ name: "rules" }], true],
+    ["does not keep", [emptySyntax], false],
+  ])("%s documents for their turn with plugins %j (#1058)", async (_name, plugins, kept) => {
+    const root = await fixture({ "a.md": "# A\n" });
+    const discovery = await discoverFrom({ root, plugins }, root, { processAll: true });
+    expect(sharedParsed(discovery.options("a.md").workspace) !== undefined).toBe(kept);
   });
   it.each(["attachments", "named", "supplied", "supplied-existing"])(
     "keeps inherited object names as ordinary %s link targets (#926)",

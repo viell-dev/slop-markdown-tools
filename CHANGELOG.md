@@ -36,14 +36,17 @@ steps](https://viell-dev.github.io/slop-markdown-tools/upgrading.html).
 
 - `mdrefine lint` and `mdrefine format` are faster where links have fragments. A
   document that links to its own headings, or that an earlier document links
-  into, is parsed once instead of twice. Linting the documentation of Node.js
-  took 42 percent less time than with 0.9.2, that of Electron 25 and that of
-  ESLint 14 percent; formatting Electron's took 12 and ESLint's 6 percent less
+  into, is usually parsed once for the link and for its own turn, instead of
+  twice. For this, a run keeps parsed documents in memory, an estimated 60 MB at
+  most, and none when memory is short. On one machine, linting the documentation
+  of Node.js took 40 percent less time than with 0.9.2, that of Electron 24 and
+  that of ESLint 12 percent; formatting Electron's took 13 and ESLint's 6
+  percent less
   ([#1058](https://github.com/viell-dev/slop-markdown-tools/issues/1058)).
 - Runs that use markdownlint or Prettier settings in place of an mdrefine
-  configuration no longer parse every document twice. With such settings,
-  linting Electron's documentation took 45 and ESLint's 36 percent less time,
-  including the change above
+  configuration no longer parse every document an extra time. With such
+  settings, linting Electron's documentation took 44 and ESLint's 36 percent
+  less time than with 0.9.2, including the change above
   ([#1058](https://github.com/viell-dev/slop-markdown-tools/issues/1058)).
 
 ### Deprecated

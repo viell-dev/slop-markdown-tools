@@ -1,6 +1,7 @@
 import { access, stat } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
+import { getHeapStatistics } from "node:v8";
 import { resolveConfig } from "../config/resolve.js";
 import type {
   Config,
@@ -10,6 +11,7 @@ import type {
   Workspace,
   VitePressOptions,
 } from "../core/types.js";
+import { extendSyntax } from "../syntax/parse.js";
 import { pathError } from "./access.js";
 import { discover, isIgnoredInput, vaultFor } from "./files.js";
 import type { FileSet, Skipped } from "./files.js";
@@ -113,6 +115,15 @@ export function discoverWorkspace(options: DiscoverOptions): Promise<WorkspaceDi
   return discoverFrom(options, path.resolve(options.root));
 }
 /**
+ * Whether memory is too short to keep a document that can be parsed again: always
+ * with a heap limit under 1 GiB, where a large document may need all of it for
+ * its own parse, and otherwise once a fifth of the limit is in use.
+ */
+function shortOfMemory(): boolean {
+  const { used_heap_size: used, heap_size_limit: limit } = getHeapStatistics();
+  return limit < 2 ** 30 || used > limit / 5;
+}
+/**
  * The same, with relative inputs and exclusions resolved from `base`. Without
  * `ignoreDocuments`, ignore rules do not leave out the supplied documents, as
  * for text from stdin without a path of its own. With `processAll`, the caller
@@ -200,7 +211,11 @@ export async function discoverContext(
   // processed, and a view of it with each vault's line-break setting.
   const indexes = new Map<string, Workspace>();
   const views = new WeakMap<Workspace, Map<Vault, Workspace>>();
-  const ahead = processAll ? parsedAhead(selected) : undefined;
+  // A plugin's syntax makes every turn read its document anew, so none is kept for it.
+  const ahead =
+    processAll && !extendSyntax(options.plugins)
+      ? parsedAhead(selected, { short: shortOfMemory })
+      : undefined;
   // Links into folders that discovery does not enter are checked on disk.
   const lookup = unlistedLookup(set);
   function index(dialect: Dialect, vitepress: VitePressOptions): Workspace {

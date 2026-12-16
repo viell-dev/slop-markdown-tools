@@ -586,6 +586,10 @@ describe("blank space at the end of a footnote definition's text (#405)", () => 
     "Text[^1]\n\n[^1]: Note\n\n    Second \n[ref]: /url\n",
     "Text[^1]\n\n[^1]: Note \n[ref]: /url\nmore\n",
     "> Text[^1]\n>\n> [^1]: Note \n> [ref]: /url\n",
+    // The parser reads an indented block below the definition as the footnote's.
+    "Text[^1]\n\n[^1]: Note \n[ref]: /url\n\n    const example = 1;\n",
+    "Text[^1]\n\n[^1]: Note \n[ref]: /url\n\n    - item\n",
+    "Text[^1]\n\n[^1]: Note\n\n    Second \n[ref]: /url\n\n    Third\n",
   ])("keeps %j as written in Obsidian", (source) => {
     kept(source, only(rule, "obsidian"));
   });
@@ -596,6 +600,10 @@ describe("blank space at the end of a footnote definition's text (#405)", () => 
     [
       "Text[^1]\n\n[^1]: Note \n    more\n[ref]: /url\n",
       "Text[^1]\n\n[^1]: Note\n    more\n[ref]: /url\n",
+    ],
+    [
+      "Text[^1]\n\n[^1]: Note \n\n    Second \n[ref]: /url\n\n    Third\n",
+      "Text[^1]\n\n[^1]: Note\n\n    Second \n[ref]: /url\n\n    Third\n",
     ],
     // Below a blank line, the definition leaves the paragraph a block of its own.
     ["Text[^1]\n\n[^1]: Note \n\n    [ref]: /url\n", "Text[^1]\n\n[^1]: Note\n\n    [ref]: /url\n"],

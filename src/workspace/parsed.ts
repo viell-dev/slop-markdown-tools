@@ -1,5 +1,6 @@
 import type { Document, Workspace } from "../core/types.js";
-import { hasSyntaxPlugins, splitByteOrderMark } from "../syntax/parse.js";
+import { githubFileReading, hasSyntaxPlugins, splitByteOrderMark } from "../syntax/parse.js";
+import { walk } from "../syntax/walk.js";
 
 /**
  * A link with a fragment is checked against the anchors of its target, which
@@ -54,31 +55,68 @@ export interface ParsedAhead {
   take(source: string, dialect: string, path: string): Document | undefined;
 }
 /**
- * How much source text the documents kept for later turns may have in all, in
- * characters. A parsed document takes about 12 bytes for each in prose and 18
- * in a list of links, so this many take 50 to 75 MB. A document that does not
- * fit is parsed again on its turn.
+ * About how many bytes a parsed document takes in memory. Its tree decides,
+ * whose nodes take 190 to 490 bytes each, and not the length of its text: prose
+ * has a node for every 30 characters, and a table of short cells one for every
+ * 2. Some documents take several times as much, such as one whose text is a
+ * paragraph of thousands of lines, which the parser joins from pieces.
  */
-const keptLength = 4_000_000;
-/** For a run that processes every one of `names` once. */
-export function parsedAhead(names: readonly string[], limit = keptLength): ParsedAhead {
+function size(document: Document): number {
+  let nodes = 0;
+  const count = () => {
+    nodes++;
+  };
+  walk(document.tree, count);
+  // The anchors of GitHub's file view come from a second tree where the document has math.
+  const file = githubFileReading(document.tree);
+  if (file !== document.tree) walk(file, count);
+  return 400 * nodes + 2 * document.source.length;
+}
+export interface ParsedAheadOptions {
+  /** How many bytes the kept documents may take in all, as `size` estimates them. */
+  limit?: number;
+  /**
+   * Whether the run is short of memory, which releases the kept documents. It
+   * bounds what they take where the estimate falls short.
+   */
+  short?: () => boolean;
+}
+/**
+ * For a run that processes every one of `names` once. A document that is not
+ * kept is parsed again on its turn.
+ */
+export function parsedAhead(
+  names: readonly string[],
+  { limit = 60_000_000, short = () => false }: ParsedAheadOptions = {},
+): ParsedAhead {
   const waiting = new Set(names);
-  const kept = new Map<string, Document>();
-  let length = 0;
+  const kept = new Map<string, { document: Document; bytes: number }>();
+  let total = 0;
+  /** Release the kept documents when memory is short, and say whether it is. */
+  const release = () => {
+    if (!short()) return false;
+    kept.clear();
+    total = 0;
+    return true;
+  };
   return {
     keep(document) {
-      const { path, source } = document;
-      if (!waiting.has(path) || kept.has(path) || length + source.length > limit) return;
-      kept.set(path, document);
-      length += source.length;
+      const { path } = document;
+      if (!waiting.has(path) || kept.has(path) || release()) return;
+      const bytes = size(document);
+      if (total + bytes > limit) return;
+      kept.set(path, { document, bytes });
+      total += bytes;
     },
     take(source, dialect, path) {
       waiting.delete(path);
-      const document = kept.get(path);
-      if (!document) return undefined;
-      kept.delete(path);
-      length -= document.source.length;
-      return reads(document, source, dialect, path) ? document : undefined;
+      const own = kept.get(path);
+      if (own) {
+        kept.delete(path);
+        total -= own.bytes;
+      }
+      release();
+      return own && reads(own.document, source, dialect, path) ? own.document : undefined;
     },
   };
 }

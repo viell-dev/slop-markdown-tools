@@ -9,7 +9,7 @@ import { diagnostic, sortDiagnostics } from "./diagnostics.js";
 import { protectedVitePress } from "../syntax/vitepress/projection.js";
 import { setting } from "../config/resolve.js";
 import { shown } from "../config/problems.js";
-import { parse, splitByteOrderMark } from "../syntax/parse.js";
+import { extendSyntax, parse, splitByteOrderMark } from "../syntax/parse.js";
 import type { ParseOptions } from "../syntax/parse.js";
 import { resolveFrom, sharedParsed } from "../workspace/parsed.js";
 import { ambiguousObsidianEdit } from "../syntax/obsidian-boundaries.js";
@@ -282,9 +282,7 @@ function opened(text: string, parsing: ParseOptions, workspace: Workspace | unde
   const { dialect, path = "document.md", plugins } = parsing;
   const ahead = sharedParsed(workspace)?.take(text, dialect, path);
   // Link checks parse without plugins, whose syntax extensions read a document differently.
-  return ahead && !plugins?.some((plugin) => plugin.syntax !== undefined)
-    ? ahead
-    : parse(text, parsing);
+  return ahead && !extendSyntax(plugins) ? ahead : parse(text, parsing);
 }
 /**
  * The diagnostics of the enabled rules for `source`, sorted by position. A rule

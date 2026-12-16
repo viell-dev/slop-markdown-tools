@@ -244,11 +244,14 @@ with unit evidence in the separate `Unit coverage` job; other matrix jobs run
 - **Cost grows with the input as expected.** `tests/performance/` compares
   growth and checks that memory is released. Unit `parsed-documents.test.ts`
   counts parses: a document shared between the engine and a link check is parsed
-  once, and again wherever the two would read it differently. `wrap.test.ts`
-  covers isolated rereading with syntax plugins in CommonMark and VitePress,
-  including body paragraphs beginning with `---`. `large-inputs.test.ts` formats
-  documents beyond the engine's argument limits, each in its own process. Every
-  pull request. The parser's deterministic unit work gates fail on the original
+  once, and again wherever the two would read it differently.
+  `workspace-memory.test.ts` measures the documents that a run keeps for later
+  turns against their limit, for trees with many nodes for their text, and
+  checks that a run short of memory keeps none. `wrap.test.ts` covers isolated
+  rereading with syntax plugins in CommonMark and VitePress, including body
+  paragraphs beginning with `---`. `large-inputs.test.ts` formats documents
+  beyond the engine's argument limits, each in its own process. Every pull
+  request. The parser's deterministic unit work gates fail on the original
   algorithms; its public timing checks are broad catastrophic-growth bounds, and
   some original algorithms pass them at the selected sizes. Timing alone does
   not establish that a parser defect is fixed. The Benchmark workflow's
