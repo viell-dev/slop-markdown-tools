@@ -618,6 +618,13 @@ export const fixtures = [
       "Some words with a footnote[^1] and [a link][ref], enough of them to be reflowed at a narrow width.\n\n[^1]: The footnote's text. \n[ref]: https://example.com/a\n",
   },
   {
+    // #1063: the parser reads the indented block as the footnote's, below the paragraph that
+    // holds the definition; Reading view ends the footnote above it all the same.
+    name: "footnote ending above a link reference definition with an indented block below",
+    source:
+      "Some words with a footnote[^1] and [a link][ref], enough of them to be reflowed at a narrow width.\n\n[^1]: The footnote's text. \n[ref]: https://example.com/a\n\n    const example = 1;\n",
+  },
+  {
     // #421: an inline-code span at the end of a soft line keeps its trailing spaces when
     // wrapping moves the next word onto the line.
     name: "padded inline code at a soft line break",

@@ -45,13 +45,13 @@ function physicalLines(source: string): Line[] {
   return lines;
 }
 /**
- * Where the text of a footnote that ends with `paragraph` can end in Obsidian's
- * Reading view: at the end of the paragraph's last line, or of a line above
- * one that starts like a link reference definition. Reading view ends the
- * footnote at such a definition, where the parser reads more of the paragraph
- * (issue #1063).
+ * Where the text of a footnote can end in Obsidian's Reading view inside one of
+ * its paragraphs: at the end of a line above one that starts like a link
+ * reference definition, and of the last line of the footnote's `last` block.
+ * Reading view ends the footnote at such a definition, where the parser reads
+ * more of the paragraph and the blocks below it (issue #1063).
  */
-function footnoteTextEnds(source: string, paragraph: Nodes): number[] {
+function footnoteTextEnds(source: string, paragraph: Nodes, last: boolean): number[] {
   const [start, end] = range(paragraph);
   const ends: number[] = [];
   for (let at = lineEnd(source, start); at < end;) {
@@ -60,7 +60,7 @@ function footnoteTextEnds(source: string, paragraph: Nodes): number[] {
     if (definitionLike.test(source.slice(next, to).replace(/^[ \t>]+/, ""))) ends.push(at);
     at = to;
   }
-  return [...ends, lineEnd(source, end)];
+  return last ? [...ends, lineEnd(source, end)] : ends;
 }
 /** Blocks whose lines hold other blocks, and blank lines between them. */
 const containers = new Set(["root", "blockquote", "list", "listItem", "footnoteDefinition"]);
@@ -579,10 +579,11 @@ const trailingSpace: Rule = {
         // Obsidian's Reading view appends the footnote's backreference to the
         // paragraph that ends the definition, after the text as written, blank
         // space at the end of its last line included (issue #405).
-        const last = node.children.at(-1);
-        if (last?.type === "paragraph" && located(last))
-          for (const to of footnoteTextEnds(source, last))
+        for (const child of node.children) {
+          if (child.type !== "paragraph" || !located(child)) continue;
+          for (const to of footnoteTextEnds(source, child, child === node.children.at(-1)))
             kept.push([trimBlankEnd(source, to), to]);
+        }
       } else if (!prose.has(node.type)) kept.push([start, end]);
     });
     const ranges = merged(kept);
