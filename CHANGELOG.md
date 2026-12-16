@@ -9,7 +9,13 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.10.0 - 2026-12-16
+
+[What's new in
+0.10](https://viell-dev.github.io/slop-markdown-tools/release-notes/0.10.html)
+shows the changes with examples. Only TypeScript projects that declare their own
+`toml` node need [upgrading
+steps](https://viell-dev.github.io/slop-markdown-tools/upgrading.html).
 
 ### Added
 
