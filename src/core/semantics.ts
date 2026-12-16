@@ -152,8 +152,11 @@ function semanticTree(
         // GitHub alert's marker, and the body into one paragraph. Preserve
         // their boundary too, also for a marker written as `\[!NOTE]`.
         result.calloutTitle = normalize(
-          parse(lowerCalloutMarker(header), document.dialect, document.path, [], document.vitepress)
-            .tree,
+          parse(lowerCalloutMarker(header), {
+            dialect: document.dialect,
+            path: document.path,
+            vitepress: document.vitepress,
+          }).tree,
         );
       }
     }

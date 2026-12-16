@@ -370,18 +370,57 @@ function editorLine(line: string): EditorLine | undefined {
   return undefined;
 }
 
+/** Which markdownlint and Prettier configuration `loadCompetitorConfig` converts, and how. */
+export interface LoadCompetitorConfigOptions {
+  /** The directories to look in, nearest first. */
+  directories: readonly string[];
+  /** Whether to run JavaScript and TypeScript configurations; `false` when omitted. */
+  executeScripts?: boolean | undefined;
+  /**
+   * The workspace root that converted file patterns become relative to; the
+   * last of `directories` when omitted.
+   */
+  destination?: string | undefined;
+  /**
+   * Whether to convert as `loadConfig`'s fallback does; `false` when omitted.
+   * Negated entries in `.prettierignore` or an active `.markdownlintignore`
+   * then prevent that file's patterns from applying, so that its documents are
+   * checked. A written conversion reports those entries to carry over by hand.
+   */
+  fallback?: boolean | undefined;
+}
 /**
- * Read competitors only in directories the mdrefine search already visited, nearest first.
- * For the in-memory `fallback`, negated entries in `.prettierignore` or an active
- * `.markdownlintignore` prevent that file's patterns from applying, so its documents
- * are checked; written conversion reports those entries for manual migration.
+ * Convert the markdownlint and Prettier configuration that the directories
+ * hold, or return undefined when they hold none.
  */
-export async function loadCompetitorConfig(
+export function loadCompetitorConfig(
+  options: LoadCompetitorConfigOptions,
+): Promise<ConversionReport | undefined>;
+/** @deprecated Pass one options object: `{ directories, executeScripts, destination, fallback }`. */
+export function loadCompetitorConfig(
   directories: readonly string[],
+  executeScripts?: boolean,
+  destination?: string,
+  fallback?: boolean,
+): Promise<ConversionReport | undefined>;
+export function loadCompetitorConfig(
+  options: LoadCompetitorConfigOptions | readonly string[],
+  executeScripts?: boolean,
+  destination?: string,
+  fallback?: boolean,
+): Promise<ConversionReport | undefined> {
+  return convertFound(
+    "directories" in options
+      ? options
+      : { directories: options, executeScripts, destination, fallback },
+  );
+}
+async function convertFound({
+  directories,
   executeScripts = false,
   destination = directories.at(-1)!,
   fallback = false,
-): Promise<ConversionReport | undefined> {
+}: LoadCompetitorConfigOptions): Promise<ConversionReport | undefined> {
   const sources: string[] = [];
   const omitted: string[] = [];
   /** Files found and not used, with the reason, in the order they were found. */

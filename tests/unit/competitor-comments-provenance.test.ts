@@ -20,7 +20,7 @@ it("provenance preserves override ignore and pragma gates after configure-file",
           ],
         }),
       );
-      const loaded = await loadConfig(root);
+      const loaded = await loadConfig({ start: root });
       const o = { ...loaded, path: "note.md" };
       const paragraph =
         "This is a long paragraph that must remain exactly as written and never reflow.\n";

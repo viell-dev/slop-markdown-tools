@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { format, lint, unifiedDiff } from "../../src/index.js";
 import type { Config, Diagnostic } from "../../src/index.js";
-import { discoverWorkspace } from "../../src/node.js";
+import { discoverWorkspace, loadCompetitorConfig, loadConfig } from "../../src/node.js";
 import { fixture, run, tree } from "../support/cli.js";
 
 const config: Config = { extends: ["recommended", "github"], ignore: ["drafts/**"] };
@@ -36,6 +36,65 @@ it("exports the same unified diff that the CLI prints for a changed document", a
   );
 });
 
+describe("configuration loaders for library hosts (mdrefine/node)", () => {
+  it("loads the same with options as one object and one by one", async () => {
+    const root = await fixture({
+      ".prettierrc": '{ "printWidth": 72 }',
+      "other/mdrefine.config.json": '{ "rules": { "style/wrap": "off" } }',
+      "sub/note.md": "text\n",
+    });
+    const start = path.join(root, "sub");
+    const file = path.join(root, "other/mdrefine.config.json");
+    const loaded = [
+      [await loadConfig({ start }), await loadConfig(start)],
+      [await loadConfig({ start, file }), await loadConfig(start, file)],
+      [
+        await loadConfig({ start, competitorFallback: false }),
+        await loadConfig(start, undefined, false),
+      ],
+      [
+        await loadConfig({ start, root: start }),
+        await loadConfig(start, undefined, undefined, start),
+      ],
+    ] as const;
+    for (const [options, positional] of loaded) expect(positional).toEqual(options);
+    const [fallback, named, plain, rooted] = loaded.map(([options]) => options);
+    expect(fallback!.conversion?.sources).toEqual([path.join(root, ".prettierrc")]);
+    expect(named!.file).toBe(file);
+    expect(plain!.conversion).toBeUndefined();
+    expect(rooted!.root).toBe(start);
+  });
+  it("starts in the current directory without a start", async () => {
+    const options = { competitorFallback: false };
+    expect(await loadConfig(options)).toEqual(await loadConfig({ ...options, start: "." }));
+    expect((await loadConfig()).file).toBe(path.resolve("mdrefine.config.jsonc"));
+  });
+  it("converts the same with options as one object and one by one", async () => {
+    const root = await fixture({
+      ".prettierrc.mjs": "export default { printWidth: 72, proseWrap: 'always' };\n",
+      ".prettierignore": "drafts/\n!drafts/kept.md\n",
+      "docs/note.md": "text\n",
+    });
+    const directories = [root];
+    const destination = path.join(root, "docs");
+    const reports = [
+      [await loadCompetitorConfig({ directories }), await loadCompetitorConfig(directories)],
+      [
+        await loadCompetitorConfig({ directories, executeScripts: true, destination }),
+        await loadCompetitorConfig(directories, true, destination),
+      ],
+      [
+        await loadCompetitorConfig({ directories, executeScripts: true, fallback: true }),
+        await loadCompetitorConfig(directories, true, undefined, true),
+      ],
+    ] as const;
+    for (const [options, positional] of reports) expect(positional).toEqual(options);
+    const [safe, run, fallback] = reports.map(([options]) => options);
+    expect(safe!.unused.map(({ file }) => path.basename(file))).toContain(".prettierrc.mjs");
+    expect(run!.config.rules?.["style/wrap"]).toEqual(["warn", { width: 72 }]);
+    expect(run!.config.ignore).not.toEqual(fallback!.config.ignore);
+  });
+});
 describe("filesystem discovery for library hosts (mdrefine/node)", () => {
   it.each(["attachments", "named", "supplied", "supplied-existing"])(
     "keeps inherited object names as ordinary %s link targets (#926)",

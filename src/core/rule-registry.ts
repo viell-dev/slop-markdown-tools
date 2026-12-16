@@ -15,7 +15,7 @@ import { contentRules } from "../rules/content.js";
 import { listRules } from "../rules/lists.js";
 import { containerRules } from "../rules/containers.js";
 import { spacingRules } from "../rules/inline-spacing.js";
-import type { JsonSchema, Plugin, ProcessOptions, Rule, RuleSetting } from "./types.js";
+import type { JsonSchema, Phase, Plugin, ProcessOptions, Rule, RuleSetting } from "./types.js";
 
 /**
  * The built-in rules by rule ID. The table and the rules in it are frozen, so
@@ -34,7 +34,15 @@ export const builtInRules: Readonly<Record<string, Readonly<Rule>>> = deepFreeze
   ...containerRules,
   ...spacingRules,
 });
-export const phases = ["inline", "block", "document"] as const;
+/** The phases in the order that `format` runs them; the record must name every one. */
+export const phases = Object.keys({
+  inline: true,
+  block: true,
+  document: true,
+} satisfies Record<Phase, true>) as readonly Phase[];
+const phaseNames = new Intl.ListFormat("en", { type: "disjunction" }).format(
+  phases.map((phase) => `"${phase}"`),
+);
 /** What is wrong with a plugin's rule, or undefined when it has the shape of a `Rule`. */
 function ruleProblem(rule: unknown): string | undefined {
   if (!rule || typeof rule !== "object") return `it is ${shown(rule)}, not an object`;
@@ -43,7 +51,7 @@ function ruleProblem(rule: unknown): string | undefined {
   if (kind !== "style" && kind !== "problem")
     return `its kind is ${shown(kind)}, not "style" or "problem"`;
   if (phase !== undefined && !(phases as readonly unknown[]).includes(phase))
-    return `its phase is ${shown(phase)}, not "inline", "block", or "document"`;
+    return `its phase is ${shown(phase)}, not ${phaseNames}`;
   if (typeof description !== "string")
     return `its description is ${shown(description)}, not a string`;
   if (
@@ -178,7 +186,7 @@ export function settingProblem(
   return `Invalid options for ${name}: ${problem}`;
 }
 export function prepare(options: ProcessOptions) {
-  // Only these options, so that resolveConfig's check for the prereleases' form sees no others.
+  // Only these options, so that resolveConfig's check for a bare configuration sees no others.
   const { config: given, path, plugins, defaultDialect } = options;
   const config = resolveConfig({ config: given, path, plugins, defaultDialect });
   const rules = ruleRegistry(options.plugins);

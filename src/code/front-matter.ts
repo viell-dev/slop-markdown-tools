@@ -1,13 +1,6 @@
-import type { Yaml, Literal } from "mdast";
-export interface Toml extends Literal {
-  type: "toml";
-}
-declare module "mdast" {
-  interface RootContentMap {
-    toml: Toml;
-  }
-}
+import type { Yaml } from "mdast";
 import type { Document, Edit } from "../core/types.js";
+import type { Toml } from "../syntax/front-matter.js";
 import { range } from "../syntax/parse.js";
 import { applyEdits } from "../core/engine.js";
 import { normalizeOutput } from "./output.js";

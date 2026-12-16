@@ -363,7 +363,7 @@ function addRules(target: Record<string, RuleSetting>, rules: Config["rules"] = 
       configurable: true,
     });
 }
-/** Settings that only a configuration has, which show a call in the prereleases' form. */
+/** Settings that only a configuration has, which show that one was passed as the options. */
 const configOnly = new Set(
   Object.keys(configSchema.properties as object).filter((key) => key !== "plugins"),
 );
@@ -394,7 +394,8 @@ export function compiledPattern(pattern: string): (file: string) => boolean {
  * cycle of presets throw an error.
  */
 export function resolveConfig(options: ResolveConfigOptions = {}): ResolvedConfig {
-  // The prereleases took the configuration, path, plugins, and default dialect one by one.
+  // Every option is optional, so a configuration passed in their place, as the
+  // prereleases took it, would resolve to the defaults without a word.
   if (
     arguments.length > 1 ||
     typeof options !== "object" ||
@@ -402,7 +403,7 @@ export function resolveConfig(options: ResolveConfigOptions = {}): ResolvedConfi
     Object.keys(options).some((key) => configOnly.has(key))
   )
     throw new TypeError(
-      "resolveConfig takes one options object, { path, config, plugins, defaultDialect }, since mdrefine 0.2.0.",
+      "resolveConfig takes one options object, { path, config, plugins, defaultDialect }; pass a configuration as its config.",
     );
   const { config = {}, path = "document.md", plugins = [] } = options;
   validateConfig(config);
