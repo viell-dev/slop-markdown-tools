@@ -88,9 +88,24 @@ describe("a document parsed as a target before its turn (#1058)", () => {
     expect(parsed()).toEqual(["a.md", "b.md", "c.md", "b.md", "c.md"]);
   });
   it("is parsed again when it does not fit in the limit", () => {
-    const { workspace } = started(files["b.md"].length);
+    const { workspace } = started(1_500);
     for (const name of names) lint(files[name], { path: name, config, workspace });
     expect(parsed()).toEqual(["a.md", "b.md", "c.md", "c.md"]);
+  });
+  it("is measured by its syntax tree rather than by its length", () => {
+    const limit = 40_000;
+    const fits = (source: string) => {
+      const ahead = parsedAhead(["b.md"], limit);
+      ahead.keep(parse(source, { dialect: "github", path: "b.md" }));
+      return ahead.take(source, "github", "b.md") !== undefined;
+    };
+    const table = "| a | b |\n| - | - |\n" + "| c | d |\n".repeat(50);
+    expect(fits("Plain words. ".repeat(table.length / 13))).toBe(true);
+    expect(fits(table)).toBe(false);
+    // GitHub's file view reads this math as text, in a tree of its own.
+    const prose = "*a* ".repeat(30);
+    expect(fits(prose + "x\n")).toBe(true);
+    expect(fits(prose + "$x$\n")).toBe(false);
   });
   it.each<[string, string, ProcessOptions]>([
     ["other text", "# B2\n", {}],

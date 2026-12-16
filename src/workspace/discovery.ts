@@ -10,6 +10,7 @@ import type {
   Workspace,
   VitePressOptions,
 } from "../core/types.js";
+import { extendSyntax } from "../syntax/parse.js";
 import { pathError } from "./access.js";
 import { discover, isIgnoredInput, vaultFor } from "./files.js";
 import type { FileSet, Skipped } from "./files.js";
@@ -200,7 +201,8 @@ export async function discoverContext(
   // processed, and a view of it with each vault's line-break setting.
   const indexes = new Map<string, Workspace>();
   const views = new WeakMap<Workspace, Map<Vault, Workspace>>();
-  const ahead = processAll ? parsedAhead(selected) : undefined;
+  // A plugin's syntax makes every turn read its document anew, so none is kept for it.
+  const ahead = processAll && !extendSyntax(options.plugins) ? parsedAhead(selected) : undefined;
   // Links into folders that discovery does not enter are checked on disk.
   const lookup = unlistedLookup(set);
   function index(dialect: Dialect, vitepress: VitePressOptions): Workspace {

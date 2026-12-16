@@ -303,6 +303,10 @@ const syntaxPluginTrees = new WeakSet<Root>();
 export function hasSyntaxPlugins(document: Document): boolean {
   return syntaxPluginTrees.has(document.tree);
 }
+/** Whether `plugins` read a document differently than `parse` does without them. */
+export function extendSyntax(plugins: readonly Plugin[] = []): boolean {
+  return plugins.some((plugin) => plugin.syntax !== undefined);
+}
 /**
  * Read `text` as `parse` read `document`: in its dialect, with its path,
  * plugins and VitePress options. Rules that check what changed text would mean
@@ -457,7 +461,7 @@ function parseDocument(
         })
       : undefined;
   const input = projection?.source ?? source;
-  const pluginSyntax = plugins.some((plugin) => plugin.syntax !== undefined);
+  const pluginSyntax = extendSyntax(plugins);
   // The built-in grammar reads front matter only at a first line of `---` or
   // `+++`, and dollar math, code spans and definitions only where a `$`, a
   // backtick or a `]:` is. Without them, the extensions and passes for those

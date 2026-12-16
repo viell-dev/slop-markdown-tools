@@ -5,9 +5,11 @@ import { frontMatterReading, plainReading } from "../../src/syntax/parse.js";
 import { runInThisContext } from "node:vm";
 import type { Nodes } from "mdast";
 import { expect, it, vi } from "vitest";
-import { createWorkspace } from "../../src/index.js";
+import { createWorkspace, lint } from "../../src/index.js";
 import type { Dialect, Document } from "../../src/index.js";
 import { headingAttributes } from "../../src/workspace/heading-attributes.js";
+import { createRunWorkspace } from "../../src/workspace/index.js";
+import { parsedAhead, shareParsed } from "../../src/workspace/parsed.js";
 import { checkMemoryAnchors, collectGarbage, memoryFixture } from "../support/workspace-memory.mjs";
 vi.mock("yaml", async (importOriginal) => {
   const actual = await importOriginal<typeof import("yaml")>();
@@ -124,6 +126,38 @@ it("does not keep a target's text alive through its anchors", () => {
   expect(report).toHaveProperty("runtime.pid", expect.any(Number));
   expect(report).not.toMatchObject({ runtime: { pid: process.pid } });
 }, 60_000);
+
+it.each([
+  ["a table of short cells", "| a | b |\n| - | - |\n" + "| c | d |\n".repeat(1500)],
+  ["a list of short items", "- a\n".repeat(2500)],
+  ["math, which GitHub's file view reads as text", "$x$\n\n" + "*a* ".repeat(2500) + "\n"],
+])(
+  "keeps documents for later turns within the limit on their memory: %s (#1058)",
+  async (_name, body) => {
+    const limit = 10_000_000;
+    const names = Array.from({ length: 12 }, (_, i) => `b${i}.md`);
+    const files: Record<string, string> = { "a.md": names.map((n) => `[b](${n}#b)\n`).join("") };
+    for (const name of names) files[name] = "# B\n\n" + body;
+    const ahead = parsedAhead(Object.keys(files), limit);
+    const workspace = createRunWorkspace(files, {}, ahead);
+    shareParsed(workspace, ahead);
+    await collectGarbage();
+    const before = process.memoryUsage().heapUsed;
+    lint(files["a.md"]!, {
+      path: "a.md",
+      config: { rules: { "links/valid": "error" } },
+      workspace,
+    });
+    vi.mocked(headingAttributes).mockClear();
+    await collectGarbage();
+    const held = process.memoryUsage().heapUsed - before;
+    expect(held).toBeLessThan(limit);
+    const kept = names.filter((name) => ahead.take(files[name]!, "github", name));
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(names.length);
+  },
+  60_000,
+);
 
 it("keeps paired file anchors without either Markdown reading or the YAML AST", async () => {
   const held: WeakRef<object>[] = [];
