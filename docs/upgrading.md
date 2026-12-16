@@ -10,6 +10,38 @@ version and the new one, oldest first. Install the exact version, as the
 [installation](quick-start.md#install) does, so that you choose when a release
 reaches your documents; see [versions](versions.md).
 
+## 0.10.0
+
+### TypeScript projects that declare a `toml` node
+
+**Who:** TypeScript projects that import `mdrefine` and add a `toml` node to
+mdast's types themselves, to read the TOML front matter in a document that
+`parse` returned. Other projects need no steps.
+
+**What changed:** mdrefine now adds that node, typed as `Toml`. A declaration
+with the same fields still compiles. One with other fields, such as a `data` of
+its own type, fails with
+`TS2717: Subsequent property declarations must have the same type`.
+
+**Steps:** remove your declaration from `declare module "mdast"`, and use the
+type from mdrefine:
+
+```ts
+import type { Toml } from "mdrefine";
+```
+
+To keep a field of your own, declare it on that type:
+
+```ts
+declare module "mdrefine" {
+  interface Toml {
+    parsed?: unknown;
+  }
+}
+```
+
+**Check:** `npx tsc --noEmit` reports no `TS2717`.
+
 ## 0.7.0
 
 ### Workspaces that use converted settings
