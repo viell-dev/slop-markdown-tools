@@ -55,8 +55,9 @@ export interface ParsedAhead {
 }
 /**
  * How much source text the documents kept for later turns may have in all, in
- * characters. A parsed document takes about 12 bytes for each, so this many
- * take about 50 MB. A document that does not fit is parsed again on its turn.
+ * characters. A parsed document takes about 12 bytes for each in prose and 18
+ * in a list of links, so this many take 50 to 75 MB. A document that does not
+ * fit is parsed again on its turn.
  */
 const keptLength = 4_000_000;
 /** For a run that processes every one of `names` once. */

@@ -156,10 +156,13 @@ The per-file columns stay level, so the time for a larger workspace can be
 estimated by multiplying. Memory grows far more slowly: sixteen times as many
 files take about 2.5 times the memory, including about 85 MB that the tool needs
 before it reads a document. Until a run finishes, the tool keeps every file's
-text and diagnostics, and the anchors of every document that a link points into;
-in the Obsidian dialect also about 70 bytes per file of the workspace,
-attachments included, for finding notes by name. The figure depends on when
-Node.js reclaims memory, so it is an upper bound.
+text and diagnostics, and the anchors of every document that a link points into.
+A document parsed for a link before its own turn stays in memory until then, so
+that it is parsed once; at most 4 million characters of text are kept this way,
+which take 50 to 75 MB. The tool also keeps, in the Obsidian dialect, about 70
+bytes per file of the workspace, attachments included, for finding notes by
+name. The figure depends on when Node.js reclaims memory, so it is an upper
+bound.
 
 ### Larger documents
 
