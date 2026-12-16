@@ -692,7 +692,7 @@ async function run(mode: RunMode, supplied: string[], flags: Flags) {
       ...(documents ? { documents } : {}),
     },
     process.cwd(),
-    flags.stdinFilepath !== undefined,
+    { ignoreDocuments: flags.stdinFilepath !== undefined, processAll: true },
   ).catch((error: unknown) => {
     throw error instanceof OutsideWorkspace ? outsideWorkspace(error.input, root) : error;
   });

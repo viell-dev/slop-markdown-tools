@@ -13,8 +13,9 @@ import type {
 import { pathError } from "./access.js";
 import { discover, isIgnoredInput, vaultFor } from "./files.js";
 import type { FileSet, Skipped } from "./files.js";
-import { createWorkspace } from "./index.js";
+import { createRunWorkspace } from "./index.js";
 import { unlistedLookup } from "./lookup.js";
+import { parsedAhead, shareParsed } from "./parsed.js";
 import { excludeSelection } from "./selection.js";
 import { vaultOf } from "./vault.js";
 import type { Vault } from "./vault.js";
@@ -114,14 +115,17 @@ export function discoverWorkspace(options: DiscoverOptions): Promise<WorkspaceDi
 /**
  * The same, with relative inputs and exclusions resolved from `base`. Without
  * `ignoreDocuments`, ignore rules do not leave out the supplied documents, as
- * for text from stdin without a path of its own.
+ * for text from stdin without a path of its own. With `processAll`, the caller
+ * lints or formats every selected document in order, so a document that a link
+ * check parses first is kept for its turn; a host that may stop earlier would
+ * hold it for nothing.
  */
 export async function discoverFrom(
   options: DiscoverOptions,
   base: string,
-  ignoreDocuments = true,
+  { ignoreDocuments = true, processAll = false } = {},
 ): Promise<WorkspaceDiscovery> {
-  return (await discoverContext(options, base, ignoreDocuments)).discovery;
+  return (await discoverContext(options, base, { ignoreDocuments, processAll })).discovery;
 }
 
 /** Internal host access for audits that also traverse documents outside the selection. */
@@ -143,7 +147,7 @@ interface DocumentOptions {
 export async function discoverContext(
   options: DiscoverOptions,
   base: string,
-  ignoreDocuments = true,
+  { ignoreDocuments = true, processAll = false } = {},
 ): Promise<DiscoveryContext> {
   await checkRoot(options.root);
   // Which files to leave out does not depend on a document's dialect.
@@ -196,6 +200,7 @@ export async function discoverContext(
   // processed, and a view of it with each vault's line-break setting.
   const indexes = new Map<string, Workspace>();
   const views = new WeakMap<Workspace, Map<Vault, Workspace>>();
+  const ahead = processAll ? parsedAhead(selected) : undefined;
   // Links into folders that discovery does not enter are checked on disk.
   const lookup = unlistedLookup(set);
   function index(dialect: Dialect, vitepress: VitePressOptions): Workspace {
@@ -204,19 +209,23 @@ export async function discoverContext(
     if (workspace) return workspace;
     // The vault that the root is a folder of, if it is one: links may lead out of sight.
     const enclosing = set.vaults.find((item) => item.rootInVault);
-    workspace = createWorkspace(set.files, {
-      dialect,
-      ...(dialect === "vitepress" ? { vitepress } : {}),
-      directories: set.directories,
-      // Links into a directory that could not be read are unchecked, not missing.
-      unreadable: set.skipped.flatMap((item) =>
-        item.type === "directory" && item.code !== "IGNORED" ? [item.path] : [],
-      ),
-      // The vault at or above the root holds the whole workspace and needs no entry.
-      vaults: set.vaults.flatMap((item) => (item.path ? [item.path] : [])),
-      ...(enclosing?.rootInVault ? { rootInVault: enclosing.rootInVault } : {}),
-      lookup,
-    });
+    workspace = createRunWorkspace(
+      set.files,
+      {
+        dialect,
+        ...(dialect === "vitepress" ? { vitepress } : {}),
+        directories: set.directories,
+        // Links into a directory that could not be read are unchecked, not missing.
+        unreadable: set.skipped.flatMap((item) =>
+          item.type === "directory" && item.code !== "IGNORED" ? [item.path] : [],
+        ),
+        // The vault at or above the root holds the whole workspace and needs no entry.
+        vaults: set.vaults.flatMap((item) => (item.path ? [item.path] : [])),
+        ...(enclosing?.rootInVault ? { rootInVault: enclosing.rootInVault } : {}),
+        lookup,
+      },
+      ahead,
+    );
     indexes.set(key, workspace);
     return workspace;
   }
@@ -238,6 +247,7 @@ export async function discoverContext(
       workspace = ofDialect.get(vault) ?? { ...shared, strictLineBreaks: vault.strictLineBreaks };
       ofDialect.set(vault, workspace);
     }
+    if (ahead) shareParsed(workspace, ahead);
     return {
       dialect,
       vitepress,
