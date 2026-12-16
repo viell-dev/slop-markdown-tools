@@ -12,19 +12,38 @@ reaches your documents; see [versions](versions.md).
 
 ## 0.10.0
 
-### TypeScript projects that declare a `toml` node
+### TypeScript projects that use mdast's node types
 
-**Who:** TypeScript projects that import `mdrefine` and add a `toml` node to
-mdast's types themselves, to read the TOML front matter in a document that
-`parse` returned. Other projects need no steps.
+**Who:** TypeScript projects that import `mdrefine` and either handle every type
+of mdast node, with the compiler checking that none is missing, or add a `toml`
+node to mdast's types themselves. Other projects need no steps.
 
-**What changed:** mdrefine now adds that node, typed as `Toml`. A declaration
-with the same fields still compiles. One with other fields, such as a `data` of
-its own type, fails with
-`TS2717: Subsequent property declarations must have the same type`.
+**What changed:** `parse` has always returned a `toml` node for TOML front
+matter, and mdrefine now adds that node to mdast's types, typed as `Toml`. Two
+kinds of code can stop compiling:
 
-**Steps:** remove your declaration from `declare module "mdast"`, and use the
-type from mdrefine:
+- A list of handlers or a `switch` that has to cover every node type, such as a
+  `Record<FrontmatterContent["type"], …>`, lacks `toml`. The error depends on
+  the code, for example `TS2741: Property 'toml' is missing`.
+- A `toml` node that you declare with other fields than mdrefine's, such as a
+  `data` of its own type, fails with
+  `TS2717: Subsequent property declarations must have the same type`. One with
+  the same fields still compiles.
+
+**Steps:** where the compiler asks for a `toml` case, add one. The front
+matter's text is the node's `value`, as for `yaml`:
+
+```ts
+import type { FrontmatterContent } from "mdast";
+
+const label: Record<FrontmatterContent["type"], string> = {
+  yaml: "YAML",
+  toml: "TOML",
+};
+```
+
+Where you declare the node yourself, remove your declaration from
+`declare module "mdast"`, and use the type from mdrefine:
 
 ```ts
 import type { Toml } from "mdrefine";
@@ -40,7 +59,7 @@ declare module "mdrefine" {
 }
 ```
 
-**Check:** `npx tsc --noEmit` reports no `TS2717`.
+**Check:** `npx tsc --noEmit` reports no errors about `toml`.
 
 ## 0.7.0
 

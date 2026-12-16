@@ -13,8 +13,8 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 [What's new in
 0.10](https://viell-dev.github.io/slop-markdown-tools/release-notes/0.10.html)
-shows the changes with examples. Only TypeScript projects that declare their own
-`toml` node need [upgrading
+shows the changes with examples. Only TypeScript projects that handle every type
+of mdast node, or declare a `toml` node, can need [upgrading
 steps](https://viell-dev.github.io/slop-markdown-tools/upgrading.html).
 
 ### Added
@@ -26,7 +26,8 @@ steps](https://viell-dev.github.io/slop-markdown-tools/upgrading.html).
   ([#1056](https://github.com/viell-dev/slop-markdown-tools/issues/1056)).
 - `Toml` is the type of the `toml` nodes that `parse` returns for TOML front
   matter, and importing `mdrefine` registers it with mdast's node types, as it
-  does `WikiLink`. TypeScript code that registers a `toml` node of its own keeps
+  does `WikiLink`. TypeScript code that has to handle every mdast node type then
+  needs a case for `toml`. Code that registers a `toml` node of its own keeps
   compiling when the two types are the same. When it reports TS2717, remove that
   registration, and declare additional fields on `Toml` in `mdrefine`
   ([#1056](https://github.com/viell-dev/slop-markdown-tools/issues/1056)).
