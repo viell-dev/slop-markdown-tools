@@ -30,7 +30,7 @@ describe("competitor configuration CLI (#669)", () => {
       expect(prettier.stderr).toContain("Ignored unknown option");
       expect(prettier.stderr).toContain("extends");
 
-      const fallback = await loadConfig(root, undefined, true, root);
+      const fallback = await loadConfig({ start: root, root });
       expect(fallback.config.rules?.["style/wrap"]).toEqual(["warn", { width: 100 }]);
       expect(fallback.config.rules?.["style/list-indent"]).toEqual([
         "warn",
@@ -1031,7 +1031,7 @@ it("honors inline comments only through fallback, including the Node loading pat
   expect(run(root, ["format", "--check"]).status).toBe(0);
   const { loadConfig } = await import("../../src/config/load.js");
   const { format } = await import("../../src/index.js");
-  expect(format(source, await loadConfig(root)).output).toBe(source);
+  expect(format(source, await loadConfig({ start: root })).output).toBe(source);
   expect(run(root, ["format", "--check", "--no-competitor-config"]).status).toBe(1);
   expect(run(root, ["config", "convert", "--write"]).status).toBe(0);
   expect(run(root, ["format", "--check"]).status).toBe(1);
@@ -1538,7 +1538,7 @@ describe("competitor fallback and conversion after the CLI review (#788)", () =>
       { cwd: root, encoding: "utf8", windowsHide: true },
     );
     expect(prettier.status, prettier.stderr).toBe(0);
-    const fallback = await loadConfig(root, undefined, true, root);
+    const fallback = await loadConfig({ start: root, root });
     expect(fallback.conversion?.sources).not.toContain(path.join(root, "base.json"));
     expect(fallback.conversion?.omitted).toContain(
       "Prettier extends: no Markdown mapping; requires manual migration.",

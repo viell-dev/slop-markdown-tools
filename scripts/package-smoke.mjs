@@ -61,9 +61,9 @@ function runNode(args, cwd, input) {
 /** A TypeScript consumer of the published types, as an ES module. */
 const consumerModule = `import {
   builtInRules, configSchema, format, lint, parse, presets, resolveConfig, unifiedDiff,
-  type Config, type Dialect, type JsonSchema, type Plugin, type ProcessOptions, type WikiLink, type FormatResult, type CodeFormatter,
+  type Config, type Dialect, type JsonSchema, type ParseOptions, type Phase, type Plugin, type ProcessOptions, type Toml, type WikiLink, type FormatResult, type CodeFormatter,
 } from ${named()};
-import { auditReachability, discoverWorkspace, formatWithCode, loadConfig, type ReachabilityOptions, type ReachabilityReport, type DiscoverOptions, type Skipped, type WorkspaceDiscovery, type CodeFormatOptions } from ${named("/node")};
+import { auditReachability, discoverWorkspace, formatWithCode, loadCompetitorConfig, loadConfig, type LoadCompetitorConfigOptions, type LoadConfigOptions, type ReachabilityOptions, type ReachabilityReport, type DiscoverOptions, type Skipped, type WorkspaceDiscovery, type CodeFormatOptions } from ${named("/node")};
 const schema: JsonSchema = { type: "object", properties: { level: { type: "integer" } } };
 const plugin: Plugin = { name: "consumer", rules: { sample: {
   description: "Exercise the public types", kind: "problem", schema,
@@ -90,12 +90,21 @@ const patch: string = unifiedDiff("a/note.md", "b/note.md", "Text", output); voi
 const assumed: Dialect = resolveConfig({ ...options, defaultDialect: "codeberg" }).dialect; void assumed;
 void lint(output, { config: presets.github });
 void parse("100%", "github", "plugin.md", [plugin]);
+const parseOptions: ParseOptions = { dialect: "github", path: "plugin.md", plugins: [plugin] };
+const [matter] = parse("+++\\na = 1\\n+++\\n", parseOptions).tree.children;
+if (matter?.type === "toml") { const toml: Toml = matter; const value: string = toml.value; void value; }
+const phase: Phase = "block"; void phase;
 // @ts-expect-error The tables that every caller shares are read-only.
 builtInRules["style/wrap"] = builtInRules["style/emphasis"]!;
 void configSchema.properties;
 const discoverOptions: DiscoverOptions = { root: ".", inputs: [], documents: { "a.md": "Text" } };
 const discovery: WorkspaceDiscovery = await discoverWorkspace(discoverOptions);
-const loadedRoot: string = (await loadConfig(".", undefined, false, ".")).root; void loadedRoot;
+const loadOptions: LoadConfigOptions = { start: ".", competitorFallback: false, root: "." };
+const loadedRoot: string = (await loadConfig(loadOptions)).root; void loadedRoot;
+// The deprecated positional forms keep their types until they are removed.
+void loadConfig(".", undefined, false, "."); void loadCompetitorConfig(["."], false, ".", true);
+const competitorOptions: LoadCompetitorConfigOptions = { directories: ["."], fallback: true };
+void loadCompetitorConfig(competitorOptions);
 const skipped: readonly Skipped[] = discovery.skipped; void skipped;
 const prepared: ProcessOptions = discovery.options("a.md"); void prepared;
 const codeTool: CodeFormatter = { id: "javascript", languages: ["js"], command: "formatter", args: [] };
@@ -243,7 +252,7 @@ process.stdout.write([format("A *small* note.\\n").output.trim(), typeof discove
         "--input-type=module",
         "-e",
         `import {loadConfig} from ${named("/node")};
-const loaded = await loadConfig("./root-probe", undefined, false, ".");
+const loaded = await loadConfig({start: "./root-probe", competitorFallback: false, root: "."});
 process.stdout.write(String(loaded.root === process.cwd()));`,
       ],
       project,

@@ -44,11 +44,11 @@ result in place of the `recommended` preset. The result uses no preset: it
 enables what those tools check. `--no-competitor-config` turns this fallback
 off; the options that [choose the configuration](#choose-the-configuration) also
 bypass it. Converted ignores, file selections and overrides use the [workspace
-root](cli.md#the-workspace-root), including an explicit `--root`. The Node API's
-`loadConfig(start, explicit, competitorFallback, workspaceRoot)` accepts `false`
-as its third argument to turn the fallback off, and an optional fourth argument
-to set the workspace root. Portable `convertConfig({ markdownlint, prettier })`
-converts objects without reading files. Neither changes dialect detection.
+root](cli.md#the-workspace-root), including an explicit `--root`. In the Node
+API, `loadConfig({ competitorFallback: false })` turns the fallback off, and the
+`root` option sets the workspace root. Portable
+`convertConfig({ markdownlint, prettier })` converts objects without reading
+files. Neither changes dialect detection.
 
 JavaScript, TypeScript, TOML, and JSON5 configurations contribute nothing, and
 neither does a Prettier configuration whose `.prettierignore` excludes all

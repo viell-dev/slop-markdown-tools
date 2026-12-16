@@ -201,6 +201,11 @@ export interface RuleContext {
   workspace?: Workspace;
 }
 /**
+ * When `format` runs a style rule: inline edits first, then block layout, then
+ * document-wide whitespace.
+ */
+export type Phase = "inline" | "block" | "document";
+/**
  * A rule. `ruleRegistry`, and so `lint` and `format`, reject a plugin rule
  * that does not have this shape, naming it.
  */
@@ -209,8 +214,8 @@ export interface Rule {
   description: string;
   /** `problem` only reports; `style` may propose edits, which `format` applies. */
   kind: "style" | "problem";
-  /** Inline edits, then block layout, then document-wide whitespace. */
-  phase?: "inline" | "block" | "document";
+  /** The phase of `format` that a style rule runs in; `inline` when omitted. */
+  phase?: Phase;
   /** Validates the rule's options; compiled once and reused for every document. */
   schema?: JsonSchema;
   /**

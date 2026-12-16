@@ -23,11 +23,11 @@ const parses = vi.hoisted(() => ({
 }));
 vi.mock("../../src/syntax/parse.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/syntax/parse.js")>();
-  const parse: typeof actual.parse = (...parameters) => {
+  const parse = ((...parameters: Parameters<typeof actual.parse>) => {
     const document = actual.parse(...parameters);
     parses.watch?.(document);
     return document;
-  };
+  }) as typeof actual.parse;
   return { ...actual, parse };
 });
 /** No caller keeps this source; only V8's ordinary compilation cache can. */

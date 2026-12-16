@@ -215,10 +215,10 @@ export function createTargetIndex(
   ): Anchors | undefined {
     const source = textOf(target, value);
     if (source === undefined) return undefined;
-    const dialect = options.dialect ?? fallbackDialect;
+    const { dialect = fallbackDialect, vitepress } = options;
     let document = linkingDocument(source, dialect, name);
     if (!document) {
-      document = parse(source, dialect, name, [], options.vitepress);
+      document = parse(source, { dialect, path: name, vitepress });
       ahead?.keep(document);
     }
     return anchors(document, source);

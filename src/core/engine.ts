@@ -10,6 +10,7 @@ import { protectedVitePress } from "../syntax/vitepress/projection.js";
 import { setting } from "../config/resolve.js";
 import { shown } from "../config/problems.js";
 import { parse, splitByteOrderMark } from "../syntax/parse.js";
+import type { ParseOptions } from "../syntax/parse.js";
 import { resolveFrom, sharedParsed } from "../workspace/parsed.js";
 import { ambiguousObsidianEdit } from "../syntax/obsidian-boundaries.js";
 import { lineIndex, lineStarts } from "../syntax/source.js";
@@ -254,28 +255,36 @@ function located(diagnostics: Diagnostic[], mark: string): Diagnostic[] {
       : {}),
   }));
 }
+/** How `parse` reads the document of `options` under the configuration resolved from them. */
+export function parseOptions(options: ProcessOptions, config: ResolvedConfig): ParseOptions {
+  return {
+    dialect: config.dialect,
+    path: options.path,
+    plugins: options.plugins,
+    vitepress: config.vitepress,
+  };
+}
 /**
  * `options` with the configuration that compatibility mode derives from the
  * other tools' comments in `text`, which has no byte order marks.
  */
 function configuredOptions(text: string, options: ProcessOptions): ProcessOptions {
   if (!options.compatibility) return options;
-  return configuredComments(text, options, () => {
-    const { config } = prepare(options);
-    return parse(text, config.dialect, options.path, options.plugins, config.vitepress);
-  });
+  return configuredComments(text, options, () =>
+    parse(text, parseOptions(options, prepare(options).config)),
+  );
 }
 /**
  * The document of `text`, which has no byte order marks, to lint or format. A
  * link check of the same run may have parsed it before.
  */
-function opened(text: string, options: ProcessOptions, config: ResolvedConfig): Document {
-  const { path = "document.md", plugins } = options;
-  // It was parsed without plugins, whose syntax extensions would change it.
-  const ahead = sharedParsed(options.workspace)?.take(text, config.dialect, path);
+function opened(text: string, parsing: ParseOptions, workspace: Workspace | undefined): Document {
+  const { dialect, path = "document.md", plugins } = parsing;
+  const ahead = sharedParsed(workspace)?.take(text, dialect, path);
+  // Link checks parse without plugins, whose syntax extensions read a document differently.
   return ahead && !plugins?.some((plugin) => plugin.syntax !== undefined)
     ? ahead
-    : parse(text, config.dialect, path, plugins, config.vitepress);
+    : parse(text, parsing);
 }
 /**
  * The diagnostics of the enabled rules for `source`, sorted by position. A rule
@@ -288,15 +297,9 @@ export function lint(source: string, options: ProcessOptions = {}): Diagnostic[]
   const [mark, text] = splitByteOrderMark(source);
   options = configuredOptions(text, options);
   const { config, rules } = prepare(options);
-  const document = opened(text, options, config);
-  const diagnostics = inspect(
-    document,
-    config,
-    rules,
-    host(options.workspace, document),
-    undefined,
-    options,
-  );
+  const document = opened(text, parseOptions(options, config), options.workspace);
+  const hosted = host(options.workspace, document);
+  const diagnostics = inspect(document, config, rules, hosted, undefined, options);
   // Ranges count the marks, and the document's positions do not.
   const scope =
     options.ranges && widen(document.tree, document.source, shifted(options.ranges, -mark.length));
@@ -405,7 +408,8 @@ function formatText(
   options = configuredOptions(source, options);
   const { config, rules } = prepare(options);
   let output = source;
-  let document = opened(source, options, config);
+  const parsing = parseOptions(options, config);
+  let document = opened(source, parsing, options.workspace);
   // What the workspace throws stops formatting, as it stops `lint`.
   const hosted = host(options.workspace, document);
   const { workspace } = hosted;
@@ -425,13 +429,7 @@ function formatText(
   let fingerprint: string | undefined;
   /** `candidate` parsed, and whether it means what the original document means. */
   const check = (candidate: string) => {
-    const parsed = parse(
-      candidate,
-      config.dialect,
-      options.path,
-      options.plugins,
-      config.vitepress,
-    );
+    const parsed = parse(candidate, parsing);
     // Every document accepted so far means what the original means, so the current one serves.
     fingerprint ??= semanticFingerprint(document, workspace);
     return {

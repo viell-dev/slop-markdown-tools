@@ -13,5 +13,6 @@ export { formatWithCode } from "./code/format.js";
 export type { CodeFormatOptions } from "./code/format.js";
 
 export { loadConfig } from "./config/load.js";
-export type { LoadedConfig } from "./config/load.js";
+export type { LoadConfigOptions, LoadedConfig } from "./config/load.js";
 export { loadCompetitorConfig, competitorFiles } from "./config/competitors.js";
+export type { LoadCompetitorConfigOptions } from "./config/competitors.js";

@@ -288,7 +288,7 @@ describe.skipIf(!canRestrict)("directories that may not be read", () => {
     // A directory that is not named as the root, such as the one the tool runs in,
     // refuses the search for a configuration file. No process can start in such a
     // directory, so the search is called directly.
-    await expect(loadConfig(closed)).rejects.toThrow(
+    await expect(loadConfig({ start: closed })).rejects.toThrow(
       `Cannot look for a configuration file in ${closed} (EACCES: permission denied)`,
     );
     const elsewhere = await fixture({ "mdrefine.config.json": "{}" });

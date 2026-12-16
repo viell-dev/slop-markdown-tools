@@ -16,6 +16,7 @@ export {
   canonicalDialect,
 } from "./config/resolve.js";
 export { parse, range, textContent } from "./syntax/parse.js";
+export type { ParseOptions } from "./syntax/parse.js";
 export { createWorkspace } from "./workspace/index.js";
 export { unifiedDiff } from "./cli/diff.js";
 export type { LookupResult, WorkspaceOptions, WorkspaceSource } from "./workspace/index.js";
@@ -34,6 +35,7 @@ export type {
   LinkResolution,
   Workspace,
   RuleContext,
+  Phase,
   Rule,
   Plugin,
   Override,
@@ -46,6 +48,7 @@ export type {
   SourceRange,
   FormatResult,
 } from "./core/types.js";
+export type { Toml } from "./syntax/front-matter.js";
 export type { ObsidianComment, ObsidianHighlight, WikiLink } from "./syntax/obsidian.js";
 
 export { convertConfig, competitorMappings } from "./config/convert.js";
