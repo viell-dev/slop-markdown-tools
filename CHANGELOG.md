@@ -9,6 +9,34 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## Unreleased
+
+### Added
+
+- `parse(source, { dialect, path, plugins, vitepress })` takes its options as
+  one object, typed as `ParseOptions`. The form that takes them one by one stays
+  ([#1056](https://github.com/viell-dev/slop-markdown-tools/issues/1056)).
+- `Phase` is the type of a rule's `phase`
+  ([#1056](https://github.com/viell-dev/slop-markdown-tools/issues/1056)).
+- `Toml` is the type of the `toml` nodes that `parse` returns for TOML front
+  matter, and importing `mdrefine` registers it with mdast's node types, as it
+  does `WikiLink`. TypeScript code that registers a `toml` node of its own keeps
+  compiling when the two types are the same. When it reports TS2717, remove that
+  registration, and declare additional fields on `Toml` in `mdrefine`
+  ([#1056](https://github.com/viell-dev/slop-markdown-tools/issues/1056)).
+
+### Deprecated
+
+- `loadConfig` and `loadCompetitorConfig` take one options object. Passing the
+  options one by one still works and is deprecated; a later minor release
+  removes it. Replace
+  `loadConfig(start, explicit, competitorFallback, workspaceRoot)` with
+  `loadConfig({ start, file, competitorFallback, root })`, and
+  `loadCompetitorConfig(directories, executeScripts, destination, fallback)`
+  with
+  `loadCompetitorConfig({ directories, executeScripts, destination, fallback })`
+  ([#1056](https://github.com/viell-dev/slop-markdown-tools/issues/1056)).
+
 ## 0.9.2 - 2026-12-14
 
 Start the command line faster, and parse, lint and format faster. Fix a

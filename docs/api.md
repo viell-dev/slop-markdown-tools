@@ -316,22 +316,24 @@ semantics remain the configured formatter's responsibility.
   the same result. The function reads no files; the first two arguments label
   the patch's old and new files. Identical texts produce headers without hunks;
   skip calling it when an unchanged document should produce no preview.
-- `parse(source, dialect, path, plugins, vitepress)` returns a `Document`:
-  `source`, `path`, `dialect`, and `tree`, an
-  [mdast](https://github.com/syntax-tree/mdast) syntax tree. `document.source`
-  starts after any byte order mark, and `range(node)` gives a node's
-  `[start, end]` offsets into it. `textContent(node)` gives a node's text. An
-  alias such as `codeberg` reads the document in its dialect, which
-  `document.dialect` holds, and an unknown dialect is an error. A document whose
-  front matter would end inside a code block, an HTML block, or display math is
-  read without front matter, as the [safety model](design.md#safety-model)
-  describes. In the Obsidian dialect, the tree holds `wikiLink`,
-  `obsidianComment`, and `obsidianHighlight` nodes, typed as `WikiLink`,
-  `ObsidianComment`, and `ObsidianHighlight` and registered with mdast's node
-  types. The optional fifth argument selects VitePress's renderer options; its
-  returned document also carries `vitepress`. Positioned mdast is a conservative
-  view of VitePress syntax: renderer-only blocks and inline footnotes can be
-  opaque, as [preservation](vitepress.md#preservation) describes.
+- `parse(source, options)` returns a `Document`: `source`, `path`, `dialect`,
+  and `tree`, an [mdast](https://github.com/syntax-tree/mdast) syntax tree.
+  `options` holds the `dialect` and, when needed, the `path`, the `plugins`, and
+  `vitepress`, VitePress's renderer options. They can also be given one by one,
+  in that order, as in `parse(source, "github")`. `document.source` starts after
+  any byte order mark, and `range(node)` gives a node's `[start, end]` offsets
+  into it. `textContent(node)` gives a node's text. An alias such as `codeberg`
+  reads the document in its dialect, which `document.dialect` holds, and an
+  unknown dialect is an error. A document whose front matter would end inside a
+  code block, an HTML block, or display math is read without front matter, as
+  the [safety model](design.md#safety-model) describes. TOML front matter is a
+  `toml` node, typed as `Toml`, beside mdast's own `yaml`. In the Obsidian
+  dialect, the tree holds `wikiLink`, `obsidianComment`, and `obsidianHighlight`
+  nodes, typed as `WikiLink`, `ObsidianComment`, and `ObsidianHighlight`. These
+  four types are registered with mdast's node types. A document read with
+  `vitepress` also carries it. Positioned mdast is a conservative view of
+  VitePress syntax: renderer-only blocks and inline footnotes can be opaque, as
+  [preservation](vitepress.md#preservation) describes.
 - `resolveConfig`, described above, and `validateConfig(value)`, which throws
   when a value is not a valid configuration. `configSchema` is the
   configuration's [JSON Schema](configuration.md#json-schema), which the package
@@ -351,11 +353,12 @@ semantics remain the configured formatter's responsibility.
 shared by every caller in the process, so they are frozen and typed read-only;
 copy what you want to change. Each export has a doc comment, and the TypeScript
 types of these values are exported too, among them `Config`, `ProcessOptions`,
-`FormatResult`, `Diagnostic`, `Plugin`, `Rule`, `JsonSchema`, `Workspace`,
-`WorkspaceOptions`, `LinkResolution`, and `CodeFormatter`; `mdrefine/node`
-exports `DiscoverOptions`, `WorkspaceDiscovery`, `Skipped`, and
-`CodeFormatOptions`. The type declarations depend on `@types/mdast`, which the
-package installs.
+`FormatResult`, `Diagnostic`, `Plugin`, `Rule`, `Phase`, `JsonSchema`,
+`ParseOptions`, `Workspace`, `WorkspaceOptions`, `LinkResolution`, and
+`CodeFormatter`; `mdrefine/node` exports `DiscoverOptions`,
+`WorkspaceDiscovery`, `Skipped`, `LoadConfigOptions`,
+`LoadCompetitorConfigOptions`, and `CodeFormatOptions`. The type declarations
+depend on `@types/mdast`, which the package installs.
 
 Both entries are ES modules. A CommonJS module can load them with `require()`,
 which the supported Node.js versions allow for ES modules.
@@ -366,21 +369,25 @@ These exports convert markdownlint and Prettier configurations, as
 `config convert` and the
 [fallback](configuration.md#fallback-to-markdownlint-and-prettier) do:
 
-| Export                                                                        | From            | What it does                                                                                                   |
-| ----------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------- |
-| `convertConfig({ markdownlint, prettier })`                                   | `mdrefine`      | Converts configuration objects into a `ConversionReport`. It never reads files or runs configuration code.     |
-| `competitorMappings`                                                          | `mdrefine`      | The `CompetitorMapping` rows that the conversion follows.                                                      |
-| `loadConfig(start, explicit?, competitorFallback?, workspaceRoot?)`           | `mdrefine/node` | Loads the configuration as the CLI does, with the fallback unless `competitorFallback` is `false`.             |
-| `loadCompetitorConfig(directories, executeScripts?, destination?, fallback?)` | `mdrefine/node` | Converts the files found in `directories`, nearest first, as `config convert` does, into a `ConversionReport`. |
-| `competitorFiles`                                                             | `mdrefine/node` | The file names searched for each tool.                                                                         |
+| Export                                                                         | From            | What it does                                                                                                   |
+| ------------------------------------------------------------------------------ | --------------- | -------------------------------------------------------------------------------------------------------------- |
+| `convertConfig({ markdownlint, prettier })`                                    | `mdrefine`      | Converts configuration objects into a `ConversionReport`. It never reads files or runs configuration code.     |
+| `competitorMappings`                                                           | `mdrefine`      | The `CompetitorMapping` rows that the conversion follows.                                                      |
+| `loadConfig({ start, file, competitorFallback, root })`                        | `mdrefine/node` | Loads the configuration as the CLI does, with the fallback unless `competitorFallback` is `false`.             |
+| `loadCompetitorConfig({ directories, executeScripts, destination, fallback })` | `mdrefine/node` | Converts the files found in `directories`, nearest first, as `config convert` does, into a `ConversionReport`. |
+| `competitorFiles`                                                              | `mdrefine/node` | The file names searched for each tool.                                                                         |
 
 ```js
 import { loadConfig, loadCompetitorConfig, competitorFiles } from "mdrefine/node";
 
-const loaded = await loadConfig(process.cwd(), undefined, false);
-const conversion = await loadCompetitorConfig([process.cwd()]);
+const loaded = await loadConfig({ competitorFallback: false });
+const conversion = await loadCompetitorConfig({ directories: [process.cwd()] });
 console.log(loaded.root, conversion?.sources, competitorFiles.prettier);
 ```
+
+Every option of `loadConfig` is optional, and `loadCompetitorConfig` needs only
+`directories`. Both also take the same options one by one, in the order shown.
+That form is deprecated, and a later minor release removes it.
 
 A `ConversionReport` holds `config`, the converted configuration; `sources`,
 `unused`, `omitted`, `conflicts`, and `suggestions`, which the CLI prints as its
@@ -404,12 +411,13 @@ ignore file participates with standalone markdownlint settings, as
 [integrations](integrations.md#configuration-conversion-and-fallback) describes.
 When it could use none, `sources` is empty and `config` is `{}`.
 
-`loadConfig`'s optional `workspaceRoot` sets the returned root and the base for
-converted file patterns, as the CLI's `--root` does. The configuration search
-still starts at `start`. Without it, the root is the configuration file's
-directory, the Git repository or Obsidian vault boundary from the [configuration
-search](configuration.md#configuration-files), or the starting directory when
-none is found.
+`loadConfig` searches from `start`, by default the current directory, unless
+`file` names the configuration file to load. `root` sets the returned root and
+the base for converted file patterns, as the CLI's `--root` does, without
+changing where the search starts. Without it, the root is the configuration
+file's directory, the Git repository or Obsidian vault boundary from the
+[configuration search](configuration.md#configuration-files), or the starting
+directory when none is found.
 
 `loadConfig` returns a `LoadedConfig`. When the fallback found markdownlint or
 Prettier files, it includes their `conversion` report, and when it used them,

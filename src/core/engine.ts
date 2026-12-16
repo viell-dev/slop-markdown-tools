@@ -269,10 +269,7 @@ export function parseOptions(options: ProcessOptions, config: ResolvedConfig): P
 function configuredOptions(text: string, options: ProcessOptions): ProcessOptions {
   if (!options.compatibility) return options;
   const initial = prepare(options).config;
-  return configuredComments(
-    parse(text, parseOptions(options, initial)),
-    options,
-  );
+  return configuredComments(parse(text, parseOptions(options, initial)), options);
 }
 /**
  * The diagnostics of the enabled rules for `source`, sorted by position. A rule

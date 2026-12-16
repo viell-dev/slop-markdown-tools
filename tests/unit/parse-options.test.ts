@@ -4,7 +4,7 @@ import type { ParseOptions } from "../../src/index.js";
 import { emptySyntax } from "../support/syntax-plugins.js";
 import { hasSyntaxPlugins } from "../../src/syntax/parse.js";
 
-const source = "﻿+++\na = 1\n+++\n- [x] a $b$ [[c]] [^d] **『e』**f\n\n[^d]: g\n";
+const source = "\uFEFF+++\na = 1\n+++\n- [x] a $b$ [[c]] [^d] **『e』**f\n\n[^d]: g\n";
 
 it.each<ParseOptions>([
   { dialect: "commonmark" },
