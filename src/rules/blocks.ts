@@ -12,9 +12,10 @@ import {
   unclosedFrontMatter,
 } from "../syntax/parse.js";
 import { rendererProtections } from "../syntax/renderer-protections.js";
-import { obsidianWidgetHeading } from "../syntax/obsidian-protections.js";
+import { definitionLike, obsidianWidgetHeading } from "../syntax/obsidian-protections.js";
 import { walk } from "../syntax/walk.js";
 import {
+  breakLength,
   escaped,
   lineBreak,
   lineBreaks,
@@ -22,6 +23,7 @@ import {
   lineEnding,
   lineStart,
   mergeRanges,
+  trimBlankEnd,
 } from "../syntax/source.js";
 import { located, optionsSchema as schema } from "./shared.js";
 import { obsidianTabBreak } from "./protections.js";
@@ -41,6 +43,24 @@ function physicalLines(source: string): Line[] {
   }
   if (start < source.length) lines.push({ start, end: source.length, next: source.length });
   return lines;
+}
+/**
+ * Where the text of a footnote that ends with `paragraph` can end in Obsidian's
+ * Reading view: at the end of the paragraph's last line, or of a line above
+ * one that starts like a link reference definition. Reading view ends the
+ * footnote at such a definition, where the parser reads more of the paragraph
+ * (issue #1063).
+ */
+function footnoteTextEnds(source: string, paragraph: Nodes): number[] {
+  const [start, end] = range(paragraph);
+  const ends: number[] = [];
+  for (let at = lineEnd(source, start); at < end;) {
+    const next = at + breakLength(source, at);
+    const to = lineEnd(source, next);
+    if (definitionLike.test(source.slice(next, to).replace(/^[ \t>]+/, ""))) ends.push(at);
+    at = to;
+  }
+  return [...ends, lineEnd(source, end)];
 }
 /** Blocks whose lines hold other blocks, and blank lines between them. */
 const containers = new Set(["root", "blockquote", "list", "listItem", "footnoteDefinition"]);
@@ -560,12 +580,9 @@ const trailingSpace: Rule = {
         // paragraph that ends the definition, after the text as written, blank
         // space at the end of its last line included (issue #405).
         const last = node.children.at(-1);
-        if (last?.type === "paragraph" && located(last)) {
-          const to = lineEnd(source, range(last)[1]);
-          let from = to;
-          while (from > start && (source[from - 1] === " " || source[from - 1] === "\t")) from--;
-          if (from < to) kept.push([from, to]);
-        }
+        if (last?.type === "paragraph" && located(last))
+          for (const to of footnoteTextEnds(source, last))
+            kept.push([trimBlankEnd(source, to), to]);
       } else if (!prose.has(node.type)) kept.push([start, end]);
     });
     const ranges = merged(kept);

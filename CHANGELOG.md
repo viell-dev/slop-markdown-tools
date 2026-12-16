@@ -9,6 +9,15 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## Unreleased
+
+### Fixed
+
+- In Obsidian, `style/trailing-space` keeps the blank space at the end of a
+  footnote's text also where a link reference definition follows on the next
+  line, because Reading view shows it before the footnote's backreference
+  ([#1063](https://github.com/viell-dev/slop-markdown-tools/issues/1063)).
+
 ## 0.9.2 - 2026-12-14
 
 Start the command line faster, and parse, lint and format faster. Fix a

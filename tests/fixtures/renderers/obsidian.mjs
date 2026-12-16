@@ -611,6 +611,13 @@ export const fixtures = [
       "Some words with a footnote[^1] and enough of them to be reflowed at a narrow width.\n\n[^1]: The footnote's text with enough words to be reflowed at a narrow width. \n",
   },
   {
+    // #1063: Reading view ends the footnote at the link reference definition, so the space
+    // above it shows before the backreference too.
+    name: "footnote ending in a space above a link reference definition",
+    source:
+      "Some words with a footnote[^1] and [a link][ref], enough of them to be reflowed at a narrow width.\n\n[^1]: The footnote's text. \n[ref]: https://example.com/a\n",
+  },
+  {
     // #421: an inline-code span at the end of a soft line keeps its trailing spaces when
     // wrapping moves the next word onto the line.
     name: "padded inline code at a soft line break",

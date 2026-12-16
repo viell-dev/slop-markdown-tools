@@ -80,7 +80,8 @@ math.
   stays, because Reading view reads it as more of the block above it. So does
   blank space at the end of a footnote definition's last line, where a paragraph
   ends the definition, which Reading view shows before the footnote's
-  backreference.
+  backreference. A link reference definition directly below the text, such as
+  `[ref]: page.md`, ends the footnote there.
 - The preceding paragraph's separator before a Tab-only continuation stays when
   it marks a hard break or keeps a backslash literal. A Tab that begins before
   an unquoted paragraph's content column does not continue that paragraph merely
