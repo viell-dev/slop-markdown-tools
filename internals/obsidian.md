@@ -118,7 +118,9 @@ note shows there, the tool keeps the text as written:
   paragraph ends the definition, as in `[^1]: Note ` with a space after the
   text. Reading view shows it before the footnote's backreference, `↩︎`, where
   CommonMark drops it. No rule removes it; `style/wrap` reflows the text before
-  it.
+  it. A link reference definition on the next line ends the footnote for Reading
+  view, where CommonMark reads more of the paragraph, so the blank space above
+  it stays too.
 - A line directly below a link reference definition that starts further right
   than the definition, as in `[ref]: https://example.com` and `    Text` below
   it. Reading view reads it as an indented code block from four columns right of
