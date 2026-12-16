@@ -5,9 +5,12 @@ import { frontMatterReading, plainReading } from "../../src/syntax/parse.js";
 import { runInThisContext } from "node:vm";
 import type { Nodes } from "mdast";
 import { expect, it, vi } from "vitest";
-import { createWorkspace } from "../../src/index.js";
+import { createWorkspace, lint } from "../../src/index.js";
 import type { Dialect, Document } from "../../src/index.js";
 import { headingAttributes } from "../../src/workspace/heading-attributes.js";
+import { createRunWorkspace } from "../../src/workspace/index.js";
+import { parsedAhead, shareParsed } from "../../src/workspace/parsed.js";
+import { fixture } from "../support/cli.js";
 import { checkMemoryAnchors, collectGarbage, memoryFixture } from "../support/workspace-memory.mjs";
 vi.mock("yaml", async (importOriginal) => {
   const actual = await importOriginal<typeof import("yaml")>();
@@ -124,6 +127,70 @@ it("does not keep a target's text alive through its anchors", () => {
   expect(report).toHaveProperty("runtime.pid", expect.any(Number));
   expect(report).not.toMatchObject({ runtime: { pid: process.pid } });
 }, 60_000);
+
+it.each([
+  ["a table of short cells", "| a | b |\n| - | - |\n" + "| c | d |\n".repeat(1500)],
+  ["a list of short items", "- a\n".repeat(2500)],
+  ["math, which GitHub's file view reads as text", "$x$\n\n" + "*a* ".repeat(2500) + "\n"],
+])(
+  "keeps documents for later turns within the limit on their memory: %s (#1058)",
+  async (_name, body) => {
+    const limit = 10_000_000;
+    const names = Array.from({ length: 12 }, (_, i) => `b${i}.md`);
+    const files: Record<string, string> = { "a.md": names.map((n) => `[b](${n}#b)\n`).join("") };
+    for (const name of names) files[name] = "# B\n\n" + body;
+    const ahead = parsedAhead(Object.keys(files), { limit });
+    const workspace = createRunWorkspace(files, {}, ahead);
+    shareParsed(workspace, ahead);
+    await collectGarbage();
+    const before = process.memoryUsage().heapUsed;
+    lint(files["a.md"]!, {
+      path: "a.md",
+      config: { rules: { "links/valid": "error" } },
+      workspace,
+    });
+    vi.mocked(headingAttributes).mockClear();
+    await collectGarbage();
+    const held = process.memoryUsage().heapUsed - before;
+    expect(held).toBeLessThan(limit);
+    const kept = names.filter((name) => ahead.take(files[name]!, "github", name));
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(names.length);
+  },
+  60_000,
+);
+
+it.each([
+  ["a document with a heap of the usual size", 2048, 0, true],
+  ["nothing once a fifth of such a heap is in use", 2048, 70, false],
+  ["nothing with a small heap, which a large document may need for itself", 512, 0, false],
+])(
+  "keeps for a later turn %s (#1058)",
+  async (_name, heap, arrays, kept) => {
+    const root = await fixture({ "a.md": "[b](b.md#b)\n", "b.md": "# B\n" });
+    const dist = new URL("../../dist/", import.meta.url).href;
+    const script = `
+    const { discoverFrom } = await import("${dist}workspace/discovery.js");
+    const { sharedParsed } = await import("${dist}workspace/parsed.js");
+    const { lint } = await import("${dist}index.js");
+    const options = { root: process.cwd(), config: { rules: { "links/valid": "error" } } };
+    // Arrays of 8 MB each.
+    const filler = Array.from({ length: ${arrays} }, () => new Array(1_000_000).fill(0));
+    const run = await discoverFrom(options, options.root, { processAll: true });
+    const a = run.options("a.md");
+    lint(run.read("a.md"), a);
+    const b = sharedParsed(a.workspace).take(run.read("b.md"), "github", "b.md");
+    process.stdout.write(String(b !== undefined && filler.length === ${arrays}));`;
+    const finished = spawnSync(
+      process.execPath,
+      [`--max-old-space-size=${heap}`, "--input-type=module", "--eval", script],
+      { cwd: root, encoding: "utf8", windowsHide: true, timeout: 45_000 },
+    );
+    expect(finished.stderr).toBe("");
+    expect(finished.stdout).toBe(String(kept));
+  },
+  60_000,
+);
 
 it("keeps paired file anchors without either Markdown reading or the YAML AST", async () => {
   const held: WeakRef<object>[] = [];

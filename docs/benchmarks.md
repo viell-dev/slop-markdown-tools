@@ -71,7 +71,8 @@ navigation-audit measurements.
 
 ## Reference results
 
-- mdrefine 0.2.0; later releases have not been measured again.
+- mdrefine 0.2.0. The tables are not updated for later releases, whose [release
+  notes](changelog.md) say what became faster.
 - Node.js v24.21.0 on Linux x64, on a 4-vCPU GitHub-hosted runner (AMD EPYC
   9V45).
 - Each time is the median of 5 runs after one warm-up run.
@@ -158,11 +159,15 @@ files take about 2.5 times the memory, including about 85 MB that the tool needs
 before it reads a document. Until a run finishes, the tool keeps every file's
 text and diagnostics, and the anchors of every document that a link points into.
 A document parsed for a link before its own turn stays in memory until then, so
-that it is parsed once; at most 4 million characters of text are kept this way,
-which take 50 to 75 MB. The tool also keeps, in the Obsidian dialect, about 70
-bytes per file of the workspace, attachments included, for finding notes by
-name. The figure depends on when Node.js reclaims memory, so it is an upper
-bound.
+that it is parsed once. The documents kept this way take at most about 60 MB by
+the tool's estimate, which counts the nodes of their syntax trees; a document
+that does not fit is parsed again on its turn. Unusual documents, such as a
+paragraph of thousands of lines, take more than estimated, so the tool also
+releases the kept documents while it uses more than a fifth of the heap limit
+that Node.js reports. With a limit under 1 GiB, it keeps none. The tool also
+keeps, in the Obsidian dialect, about 70 bytes per file of the workspace,
+attachments included, for finding notes by name. The figure depends on when
+Node.js reclaims memory, so it is an upper bound.
 
 ### Larger documents
 
@@ -191,8 +196,9 @@ found in steps of 8 MB; they depend on the document, not on the processor:
 
 For the index note, the token list alone holds 240 MB, and the syntax tree that
 the tool keeps afterwards 40 MB. No rule or setting changes this. Each document
-is parsed by itself, so a run needs the memory of its largest document, not the
-sum; Node.js allows a few gigabytes by default.
+is parsed by itself, so a run needs this memory for its largest document, not
+for all of them, besides what it [keeps](#more-files); Node.js allows a few
+gigabytes by default.
 
 ## Is it any good?
 

@@ -4,6 +4,7 @@ import { convertConfig, createWorkspace, format, lint, parse } from "../../src/i
 import type { Config, Dialect, Document, ParseOptions, ProcessOptions } from "../../src/index.js";
 import { createRunWorkspace } from "../../src/workspace/index.js";
 import { parsedAhead, shareParsed } from "../../src/workspace/parsed.js";
+import type { ParsedAheadOptions } from "../../src/workspace/parsed.js";
 import { emptySyntax } from "../support/syntax-plugins.js";
 
 const spy = vi.spyOn(syntax, "parse");
@@ -70,8 +71,8 @@ describe("a document that links to itself (#1058)", () => {
 describe("a document parsed as a target before its turn (#1058)", () => {
   const files = { "a.md": "[b](b.md#b) [c](c.md#c)\n", "b.md": "# B\n", "c.md": "# C\n" };
   const names = Object.keys(files) as (keyof typeof files)[];
-  const started = (limit?: number) => {
-    const ahead = parsedAhead(names, limit);
+  const started = (options?: ParsedAheadOptions) => {
+    const ahead = parsedAhead(names, options);
     const workspace = createRunWorkspace(files, {}, ahead);
     shareParsed(workspace, ahead);
     return { ahead, workspace };
@@ -88,9 +89,49 @@ describe("a document parsed as a target before its turn (#1058)", () => {
     expect(parsed()).toEqual(["a.md", "b.md", "c.md", "b.md", "c.md"]);
   });
   it("is parsed again when it does not fit in the limit", () => {
-    const { workspace } = started(files["b.md"].length);
+    const { workspace } = started({ limit: 1_500 });
     for (const name of names) lint(files[name], { path: name, config, workspace });
     expect(parsed()).toEqual(["a.md", "b.md", "c.md", "c.md"]);
+  });
+  it.each(["keeps another document", "starts another turn"])(
+    "is released when memory is short as the run %s",
+    (event) => {
+      let short = false;
+      // The limit has room for one document.
+      const ahead = parsedAhead(["a.md", "b.md", "c.md", "d.md"], {
+        limit: 1_500,
+        short: () => short,
+      });
+      const keep = (path: string) => {
+        ahead.keep(parse("# B\n", { dialect: "github", path }));
+      };
+      keep("b.md");
+      short = true;
+      if (event.startsWith("keeps")) keep("c.md");
+      else ahead.take("", "github", "a.md");
+      short = false;
+      keep("d.md");
+      for (const path of ["b.md", "c.md"])
+        expect(ahead.take("# B\n", "github", path)).toBeUndefined();
+      // Its own turn still gets a document when memory is short.
+      short = true;
+      expect(ahead.take("# B\n", "github", "d.md")?.path).toBe("d.md");
+    },
+  );
+  it("is measured by its syntax tree rather than by its length", () => {
+    const limit = 40_000;
+    const fits = (source: string) => {
+      const ahead = parsedAhead(["b.md"], { limit });
+      ahead.keep(parse(source, { dialect: "github", path: "b.md" }));
+      return ahead.take(source, "github", "b.md") !== undefined;
+    };
+    const table = "| a | b |\n| - | - |\n" + "| c | d |\n".repeat(50);
+    expect(fits("Plain words. ".repeat(table.length / 13))).toBe(true);
+    expect(fits(table)).toBe(false);
+    // GitHub's file view reads this math as text, in a tree of its own.
+    const prose = "*a* ".repeat(30);
+    expect(fits(prose + "x\n")).toBe(true);
+    expect(fits(prose + "$x$\n")).toBe(false);
   });
   it.each<[string, string, ProcessOptions]>([
     ["other text", "# B2\n", {}],
