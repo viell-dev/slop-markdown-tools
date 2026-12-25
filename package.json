@@ -172,7 +172,7 @@
     "micromark-extension-gfm-strikethrough": "2.1.0",
     "npm-run-all2": "9.1.0",
     "prettier": "3.10.3",
-    "rolldown": "1.4.0",
+    "rolldown": "1.5.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
     "vitepress": "2.0.0-alpha.21",
