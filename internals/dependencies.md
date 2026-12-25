@@ -201,7 +201,7 @@ multiple raw pairs can still copy their interiors repeatedly. External syntax
 retains the original resolver and its cost, including its nonclosing-run path.
 Recheck these predicates when changing a builtin resolver or construct.
 
-The VitePress reading uses markdown-it 14.3.4 with the same plugin generation as
+The VitePress reading uses markdown-it 14.4.0 with the same plugin generation as
 the pinned VitePress 2 reference, including its parser security fixes. Its
 development-only MathJax reference uses speech-rule-engine 4.1.5, which accepts
 patched xmldom through `^0.9.12` without an override. Check the resolved
