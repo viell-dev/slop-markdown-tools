@@ -25,7 +25,7 @@ it.each([
 it("reads a tag with more than ten spaces outside ASCII as text", () => {
   const tag = `<b${`${noBreak}a`.repeat(11)}>`;
   expect(plugin.renderInline(tag)).toBe(tag);
-  expect(reader.renderInline(tag)).toBe(tag.replace("<", "&lt;").replace(">", "&gt;"));
+  expect(reader.renderInline(tag)).toBe(reader.utils.escapeHtml(tag));
 });
 
 // Each no-break space doubles the plugin's time: without the limit, one of these takes seconds.
