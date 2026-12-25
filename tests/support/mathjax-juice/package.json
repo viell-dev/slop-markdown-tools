@@ -1,0 +1,10 @@
+{
+  "name": "@mdrefine/mathjax-juice",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Test-only replacement for the juice package that markdown-it-mathjax3 calls",
+  "license": "MIT",
+  "exports": {
+    "./client": "./client.cjs"
+  }
+}

@@ -103,7 +103,34 @@ describe("native input classification", () => {
     delete removed.lock.packages["node_modules/shared"];
     expect(selected(classifyChanges(["package-lock.json"], before, removed))).toEqual(hosts);
   });
-  it("selects all for unknown roots, entries, lock formats, links and missing comparisons", () => {
+  it("follows a link to a package of this repository with the roles of the roots that reach it", () => {
+    for (const [root, expected] of [
+      ["markdown-it-mathjax3", []],
+      ["parser", hosts],
+    ] as const) {
+      const before: Snapshot = {
+        manifest: { devDependencies: { [root]: "1" } },
+        lock: {
+          lockfileVersion: 3,
+          packages: {
+            "": { devDependencies: { [root]: "1" } },
+            [`node_modules/${root}`]: { dependencies: { local: "1" } },
+            "node_modules/local": { resolved: "tests/local", link: true },
+            "tests/local": { version: "1", dependencies: { shared: "1" } },
+            "node_modules/shared": { version: "1" },
+          },
+        },
+      };
+      for (const location of ["tests/local", "node_modules/shared"]) {
+        const after = structuredClone(before);
+        after.lock.packages[location]!.version = "2";
+        expect(selected(classifyChanges(["package-lock.json"], before, after)), location).toEqual(
+          expected,
+        );
+      }
+    }
+  });
+  it("selects all for unknown roots, entries, lock formats, broken links and missing comparisons", () => {
     const changes = [
       (after: Snapshot) => {
         after.manifest.dependencies!.unknown = "1";
@@ -115,7 +142,7 @@ describe("native input classification", () => {
         after.lock.lockfileVersion = 2;
       },
       (after: Snapshot) => {
-        after.lock.packages["node_modules/prettier"]!.link = true;
+        after.lock.packages["node_modules/prettier"] = { resolved: "absent", link: true };
       },
       (after: Snapshot) => {
         after.manifest.scripts = { build: "changed" };

@@ -21,6 +21,7 @@ export const nonNativeDependencies = {
     "@mdit/plugin-emoji",
     "@mdit/plugin-footnote",
     "@mdit/plugin-tasklist",
+    "juice",
     "markdown-it",
     "markdown-it-cjk-friendly",
     "markdown-it-mathjax3",
@@ -98,7 +99,8 @@ function graph(manifest, lock) {
     reached.add(location);
     if (isNative) native.add(location);
     const entry = packages[location];
-    if (!entry || entry.link) throw new Error(`Unsupported package location: ${location}`);
+    if (!entry) throw new Error(`Unsupported package location: ${location}`);
+    if (entry.link) return visit(entry.resolved, isNative);
     // A dependency can also be optional: npm lets optionalDependencies override dependencies.
     const required = { ...entry.dependencies, ...entry.peerDependencies };
     const optional = { ...entry.optionalDependencies };

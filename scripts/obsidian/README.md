@@ -84,16 +84,24 @@ minimatch 3 and 5 copies under Mocha, filelist and recursive-readdir lie outside
 the advisory's range. Remove each override when its parent's own range selects a
 fixed minimatch, after clean installation, audit and actual Obsidian evidence.
 
-Two more select fixed versions for moderate advisories whose defects the harness
+Another selects a fixed version for a moderate advisory whose defect the harness
 does not reach. Mocha 10.8.2 requests glob `^8.1.0`, which [GHSA-c6wh-w8c3-cv3g]
 affects without a fixed 8.x release, so its glob is also pinned to 14.0.6; Mocha
 calls only `hasMagic()` and `sync()`, without the affected `ignore` option.
-WebdriverIO 9.33.1's cheerio 1.2.0 requests css-what `^6.1.0` through css-select
-and cheerio-select, which [GHSA-4x64-245j-54h4] affects, so css-what is pinned
-to 8.1.0; they use only its `parse()`, `isTraversal()` and `SelectorType`, which
-version 8 keeps in an ES module that Node.js 24 loads with `require()`. Remove
-each when its parent's own range selects a fixed version, with the same
+Remove it when Mocha's own range selects a fixed version, with the same
 evidence.
+
+The private package in `disabled-cheerio/` replaces cheerio in the same way as
+the provided binaries. WebdriverIO 9.33.1 imports cheerio only inside
+`getHTML()`, which this harness does not call: its tests read pages with
+`browser.execute()`. cheerio 1.2.0, the newest release, requires domutils 3 and
+parse5 7, which [GHSA-42h4-gpjh-8xhf], [GHSA-67qx-9g9r-35qr],
+[GHSA-wp8c-jm64-5g84] and four moderate advisories affect without a fixed
+release in those ranges, and it does not work with domutils 4. The replacement's
+`load()` fails with an explanation, and `verify-dependencies.mjs` checks that
+WebdriverIO resolves it. Remove it when WebdriverIO's range selects a cheerio
+that requires fixed versions, after clean installation, audit and actual
+Obsidian evidence, or sooner if a test needs `getHTML()`.
 
 The `tar` 8.0.5 override is scoped to `wdio-obsidian-service` 3.5.0 for the
 published archive advisories tracked in [#1022]. The service uses `tar.create()`
@@ -117,4 +125,6 @@ audited archive implementation.
 [#837]: https://github.com/viell-dev/slop-markdown-tools/issues/837
 [#1022]: https://github.com/viell-dev/slop-markdown-tools/issues/1022
 [GHSA-c6wh-w8c3-cv3g]: https://github.com/advisories/GHSA-c6wh-w8c3-cv3g
-[GHSA-4x64-245j-54h4]: https://github.com/advisories/GHSA-4x64-245j-54h4
+[GHSA-42h4-gpjh-8xhf]: https://github.com/advisories/GHSA-42h4-gpjh-8xhf
+[GHSA-67qx-9g9r-35qr]: https://github.com/advisories/GHSA-67qx-9g9r-35qr
+[GHSA-wp8c-jm64-5g84]: https://github.com/advisories/GHSA-wp8c-jm64-5g84
