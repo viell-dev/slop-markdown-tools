@@ -64,6 +64,11 @@ values as text (`src/syntax/vitepress/components.ts`). A page that depends on
 such a tag can be read differently than VitePress renders it. Remove the limit
 when the pinned plugin accepts only ASCII spaces there.
 
+The plugin's pattern for a declaration, `<!A …>`, also tries each split of a
+long run of spaces when no `>` follows. That grows with the square of the
+length: 64 KB made of one such declaration takes several seconds. No limit
+covers it, because only a document written for the purpose holds one.
+
 ## Include expansion
 
 An expansion of <code>&lt;!-- @include: path --&gt;</code> stops after 64
