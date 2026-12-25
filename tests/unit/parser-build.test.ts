@@ -312,13 +312,13 @@ it("records actual uppercase license filenames and unchanged raw provenance", as
   for (const expected of [
     {
       name: "micromark-extension-cjk-friendly",
-      version: "2.0.2",
+      version: "2.0.3",
       licenseFile: "LICENSE",
       licenseSha256: "ba752b39ec76e0887ed1b66d3eb4507d41dd3cff41be66d475d556e15d6a9520",
     },
     {
       name: "micromark-extension-cjk-friendly-util",
-      version: "3.0.1",
+      version: "3.0.2",
       licenseFile: "LICENSE",
       licenseSha256: "e4078c730a92cb9c2803a46b6f288a26bf196433e2b009e90ef4789217b49907",
     },

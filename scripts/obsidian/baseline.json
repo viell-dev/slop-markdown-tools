@@ -3,5 +3,5 @@
   "installer": "1.14.5",
   "electron": "43.8.3",
   "chrome": "150.0.7871.250",
-  "baseImage": "node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f"
+  "baseImage": "node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8"
 }

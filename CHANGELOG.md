@@ -9,6 +9,20 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## Unreleased
+
+### Maintenance
+
+- Update the parser build tool to Rolldown 1.5.1 and the bundled CJK emphasis
+  extension to 2.0.3; the generated parser reads documents as before
+  ([#1074](https://github.com/viell-dev/slop-markdown-tools/pull/1074),
+  [#1078](https://github.com/viell-dev/slop-markdown-tools/pull/1078)).
+- Update the development tools to ESLint 10.17.0, Prettier 3.10.3 and
+  typescript-eslint 8.76.0
+  ([#1077](https://github.com/viell-dev/slop-markdown-tools/pull/1077)).
+- Build the Obsidian check's image on Node.js 24.24.0
+  ([#1070](https://github.com/viell-dev/slop-markdown-tools/pull/1070)).
+
 ## 0.10.1 - 2026-12-25
 
 Update the shipped markdown-it and minimatch for upstream security advisories,
