@@ -50,6 +50,20 @@ singletons; built-in rules do not rewrite their spelling. After a major change
 to the HTML decoder or VitePress's Vue decoder, compare named and numeric
 references against real Vue parsing again before relying on their agreement.
 
+## Spaces in component tags
+
+The tag patterns of `@mdit-vue/plugin-component` come from an older markdown-it.
+They accept a space outside ASCII, such as a no-break space, both between
+attributes and inside an unquoted value, so a tag that does not end makes them
+try every combination: about 30 such spaces take minutes. markdown-it fixed its
+own copy in 14.3.4
+([GHSA-j5w4-mvg7-mr9m](https://github.com/markdown-it/markdown-it/security/advisories/GHSA-j5w4-mvg7-mr9m)),
+but VitePress and the reader use the plugin's patterns instead. The reader
+therefore takes a tag with more than ten of these spaces outside its quoted
+values as text (`src/syntax/vitepress/components.ts`). A page that depends on
+such a tag can be read differently than VitePress renders it. Remove the limit
+when the pinned plugin accepts only ASCII spaces there.
+
 ## Include expansion
 
 An expansion of <code>&lt;!-- @include: path --&gt;</code> stops after 64

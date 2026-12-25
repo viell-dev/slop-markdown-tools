@@ -1,6 +1,5 @@
 import MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
-import { componentPlugin } from "@mdit-vue/plugin-component";
 import { attrs } from "@mdit/plugin-attrs";
 import { container } from "@mdit/plugin-container";
 import { fullEmoji } from "@mdit/plugin-emoji";
@@ -9,6 +8,7 @@ import { tasklist } from "@mdit/plugin-tasklist";
 import cjkFriendly from "markdown-it-cjk-friendly";
 import type { VitePressOptions } from "../../core/types.js";
 import { lineStarts } from "../source.js";
+import { components } from "./components.js";
 import { mathSyntax } from "./math.js";
 
 const containerNames = [
@@ -159,7 +159,7 @@ function parserFor(options: VitePressOptions): MarkdownIt {
   if (options.footnote !== false) parser.use(footnote);
   if (options.cjkFriendlyEmphasis !== false) parser.use(cjkFriendly);
   if (options.math) parser.use(mathSyntax);
-  parser.use(componentPlugin);
+  parser.use(components);
   parser.block.ruler.before("fence", "vitepress_snippet", (state, start, _end, silent) => {
     const at = state.bMarks[start]! + state.tShift[start]!;
     if (state.sCount[start]! - state.blkIndent >= 4 || !state.src.startsWith("<<<", at))
