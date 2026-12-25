@@ -1,0 +1,9 @@
+{
+  "name": "@mdrefine/obsidian-disabled-cheerio",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Harness-only replacement for the HTML parser of WebdriverIO's unused getHTML()",
+  "type": "module",
+  "license": "MIT",
+  "exports": "./index.mjs"
+}

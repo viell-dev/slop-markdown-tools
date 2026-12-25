@@ -352,14 +352,19 @@ warnings or advance an assertion merely to make installation/building succeed.
   override; [#481](https://github.com/viell-dev/slop-markdown-tools/issues/481)
   records the source, renderer, audit and installed-package checks for its
   adoption.
-- **css-what:** the `overrides` entry in `package.json` selects 8.1.0 for
-  [GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4) and
-  two parser-depth advisories. Only the development MathJax reference reaches
-  it: `markdown-it-mathjax3` 4 uses juice 8, whose cheerio requests css-what
-  `^6` through css-select 4 and cheerio-select 1. They use only its `parse()`,
-  `isTraversal()` and `SelectorType`, which version 8 keeps in an ES module that
-  every supported Node.js loads with `require()`. Remove the override when that
-  chain requests a fixed version, or with the MathJax plugin migration above.
+- **juice:** the `overrides` entry in `package.json` replaces juice with the
+  test-only package in `tests/support/mathjax-juice/`, for
+  [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf),
+  [GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr) and
+  three moderate advisories in domutils. Only the development MathJax reference
+  reaches it: `markdown-it-mathjax3` 4 has juice 8 move MathJax's stylesheet
+  into `style` attributes. juice 8 pins a cheerio that requires domutils 2, the
+  fixed domutils 4.1 lacks functions which that cheerio calls, and juice 12
+  still reaches domutils 3. The replacement drops the stylesheet, so the
+  reference renders the same elements and text without those inline styles.
+  Remove it with the MathJax plugin migration above, or when a juice that
+  `markdown-it-mathjax3` 4 accepts no longer reaches an affected version; then
+  compare VitePress's rendering with and without it.
 - **WebdriverIO:** `wdio-obsidian-service` 3.5.0 declares a webdriverio
   `>=9.18.1` peer, including WDIO 10. The verified harness stays on WDIO 9;
   retain its major ignores until a coordinated migration has the required

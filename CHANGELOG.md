@@ -9,6 +9,14 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## Unreleased
+
+### Maintenance
+
+- Leave domutils and parse5, which upstream security advisories affect, out of
+  the development tools; mdrefine's installations do not include them
+  ([#1079](https://github.com/viell-dev/slop-markdown-tools/pull/1079)).
+
 ## 0.10.0 - 2026-12-16
 
 [What's new in

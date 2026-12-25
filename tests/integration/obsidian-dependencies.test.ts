@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { expect, it } from "vitest";
+import { load } from "../../scripts/obsidian/disabled-cheerio/index.mjs";
 import * as boundary from "../../scripts/obsidian/provided-binaries/index.mjs";
 
 it("rejects every automatic-browser operation instead of silently attempting another download", () => {
@@ -53,10 +54,11 @@ it("reports an incomplete cache instead of allowing WebdriverIO to fall back", (
   }
 });
 
+const lock = JSON.parse(
+  readFileSync(new URL("../../scripts/obsidian/package-lock.json", import.meta.url), "utf8"),
+) as { packages: Record<string, { resolved?: string; link?: boolean }> };
+
 it("removes the unused FTP, PAC and ZIP implementation from the resolved harness graph", () => {
-  const lock = JSON.parse(
-    readFileSync(new URL("../../scripts/obsidian/package-lock.json", import.meta.url), "utf8"),
-  ) as { packages: Record<string, { resolved?: string; link?: boolean }> };
   expect(lock.packages["node_modules/@puppeteer/browsers"]).toEqual({
     resolved: "provided-binaries",
     link: true,
@@ -69,4 +71,17 @@ it("removes the unused FTP, PAC and ZIP implementation from the resolved harness
       /\/(?:basic-ftp|get-uri|pac-proxy-agent|proxy-agent|extract-zip|yauzl)$/.test(name),
     ),
   ).toEqual([]);
+});
+
+it("removes the HTML parser of WebdriverIO's unused getHTML() from the resolved harness graph", () => {
+  expect(() => load()).toThrow("getHTML() is disabled");
+  expect(lock.packages["node_modules/cheerio"]).toEqual({
+    resolved: "disabled-cheerio",
+    link: true,
+  });
+  expect(
+    Object.keys(lock.packages).filter((name) =>
+      /node_modules\/(?:cheerio|cheerio-select|css-select|domutils|htmlparser2|parse5)$/.test(name),
+    ),
+  ).toEqual(["node_modules/cheerio"]);
 });

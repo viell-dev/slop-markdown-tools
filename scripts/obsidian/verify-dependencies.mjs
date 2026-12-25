@@ -7,6 +7,7 @@ import { log } from "node:console";
 import { URL } from "node:url";
 import { setupBrowser, setupDriver } from "@wdio/utils/node";
 import { Cache, getDownloadUrl, install } from "@puppeteer/browsers";
+import { load } from "cheerio";
 import { install as localInstall } from "./provided-binaries/index.mjs";
 import { launcher as VerifiedLauncher } from "./service.mjs";
 import { SevereServiceError } from "webdriverio";
@@ -28,6 +29,15 @@ for (const name of [
   "yauzl",
 ])
   assert.throws(() => requireFromWdio.resolve(name), { code: "MODULE_NOT_FOUND" });
+
+const requireFromWebdriver = createRequire(import.meta.resolve("webdriverio"));
+assert.equal(
+  realpathSync(requireFromWebdriver.resolve("cheerio")),
+  realpathSync(new URL("./disabled-cheerio/index.mjs", import.meta.url)),
+);
+assert.throws(() => load("<p></p>"), /getHTML\(\) is disabled/);
+for (const name of ["cheerio-select", "css-select", "domutils", "htmlparser2", "parse5"])
+  assert.throws(() => requireFromWebdriver.resolve(name), { code: "MODULE_NOT_FOUND" });
 
 const capabilities = {
   browserName: "chrome",
@@ -70,4 +80,6 @@ try {
 } finally {
   upstream.onPrepare = original;
 }
-log("Clean harness resolves the local boundary; configured binaries work and fallbacks fail.");
+log(
+  "Clean harness resolves its local packages; configured binaries work, and fallbacks and getHTML() fail.",
+);
