@@ -201,7 +201,7 @@ multiple raw pairs can still copy their interiors repeatedly. External syntax
 retains the original resolver and its cost, including its nonclosing-run path.
 Recheck these predicates when changing a builtin resolver or construct.
 
-The VitePress reading uses markdown-it 14.3.3 with the same plugin generation as
+The VitePress reading uses markdown-it 14.3.4 with the same plugin generation as
 the pinned VitePress 2 reference, including its parser security fixes. Its
 development-only MathJax reference uses speech-rule-engine 4.1.5, which accepts
 patched xmldom through `^0.9.12` without an override. Check the resolved
@@ -312,7 +312,7 @@ warnings or advance an assertion merely to make installation/building succeed.
 
 - **TypeScript:** when updating `typescript-eslint`, recheck its [official
   support](https://typescript-eslint.io/users/dependency-versions/) and the
-  installed parser's TypeScript peer. As of parser 8.74.0, that range is
+  installed parser's TypeScript peer. As of parser 8.76.0, that range is
   `>=4.8.4 <6.1.0`, excluding TypeScript 7. Revisit the `7.x` ignore from
   [#3](https://github.com/viell-dev/slop-markdown-tools/pull/3) when support
   includes the target; remove it only after an unforced install, typed lint,
