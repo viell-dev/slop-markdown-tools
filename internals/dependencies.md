@@ -203,7 +203,7 @@ Recheck these predicates when changing a builtin resolver or construct.
 
 The VitePress reading uses markdown-it 14.4.0 with the same plugin generation as
 the pinned VitePress 2 reference, including its parser security fixes. Its
-development-only MathJax reference uses speech-rule-engine 4.1.5, which accepts
+development-only MathJax reference uses speech-rule-engine 4.1.6, which accepts
 patched xmldom through `^0.9.12` without an override. Check the resolved
 version, actual math renderer and full audit when changing this chain. Adoption
 evidence: [#481](https://github.com/viell-dev/slop-markdown-tools/issues/481).

@@ -3,9 +3,13 @@ import { createHtmlBlockRule, htmlInlineRule } from "@mdit-vue/plugin-component"
 
 /** The most spaces outside ASCII that a tag's unquoted part may hold. */
 const wideSpaceLimit = 10;
-/** An opening tag up to its end, or as far as its attributes could reach, with quoted values. */
+/**
+ * An opening tag up to its end, or as far as its attributes could reach. The limit holds only while
+ * this covers all that the plugin's patterns can read as a tag, with quotes only after `=`.
+ */
 const openingTag = /<[A-Za-z][A-Za-z0-9-]*(?:[^"'=<>`]+|=\s*(?:"[^"]*"|'[^']*')?)*/y;
 const quotedValue = /"[^"]*"|'[^']*'/g;
+/** What `\s` matches outside ASCII. */
 const wideSpace = /[^\S\t\n\v\f\r ]/g;
 
 /**
