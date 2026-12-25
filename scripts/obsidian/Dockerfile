@@ -3,7 +3,7 @@
 # no Obsidian build: the service downloads one at run time into a volume,
 # because Obsidian's terms do not allow redistributing it.
 FROM node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
-LABEL org.mdrefine.base-image="node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f"
+LABEL org.mdrefine.base-image="node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8"
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
