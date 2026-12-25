@@ -9,7 +9,11 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.10.1 - 2026-12-25
+
+Update the shipped markdown-it and minimatch for upstream security advisories,
+and keep short crafted documents from occupying the VitePress dialect for
+minutes. Existing configurations need no upgrade steps.
 
 ### Security
 
