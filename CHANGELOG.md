@@ -9,19 +9,24 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.10.1 - 2026-12-25
+
+Update the shipped markdown-it and minimatch for upstream security advisories,
+and stop one short crafted line from occupying the VitePress dialect for
+minutes. Existing configurations need no upgrade steps.
 
 ### Security
 
-- Read crafted documents in the VitePress dialect without long delays. Update
-  the shipped markdown-it to 14.4.0 for three upstream advisories
+- Update the shipped markdown-it, which reads documents in the VitePress
+  dialect, to 14.4.0. Three upstream advisories
   ([GHSA-fr4w-pm8g-6jv6](https://github.com/markdown-it/markdown-it/security/advisories/GHSA-fr4w-pm8g-6jv6),
   [GHSA-jhpg-x5vq-g93g](https://github.com/markdown-it/markdown-it/security/advisories/GHSA-jhpg-x5vq-g93g),
-  [GHSA-j5w4-mvg7-mr9m](https://github.com/markdown-it/markdown-it/security/advisories/GHSA-j5w4-mvg7-mr9m)),
-  and limit the shipped Vue component plugin, which still has the defect of the
-  third: a tag with more than ten no-break or other spaces outside ASCII,
-  outside its quoted values, now reads as text. Before, a line of 300 characters
-  could keep mdrefine busy for minutes
+  [GHSA-j5w4-mvg7-mr9m](https://github.com/markdown-it/markdown-it/security/advisories/GHSA-j5w4-mvg7-mr9m))
+  concern documents crafted to be slow to read, with nested images, repeated
+  references or unfinished tags. The shipped Vue component plugin still has the
+  defect of the third, so a tag with more than ten no-break or other spaces
+  outside ASCII, outside its quoted values, now reads as text. Before, a line of
+  300 characters could keep mdrefine busy for minutes
   ([#1080](https://github.com/viell-dev/slop-markdown-tools/pull/1080)).
 - Update the shipped glob matcher, minimatch, to 11.0.23 for two upstream
   advisories
