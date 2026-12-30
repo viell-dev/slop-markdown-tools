@@ -9,7 +9,10 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.10.2 - 2026-12-30
+
+Update the shipped minimatch for two upstream security advisories. Existing
+configurations need no upgrade steps.
 
 ### Security
 
@@ -18,28 +21,30 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   ([GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr),
   [GHSA-j45f-28x4-x885](https://github.com/isaacs/minimatch/security/advisories/GHSA-j45f-28x4-x885)).
   A file pattern crafted to be slow to read, in a configuration or on the
-  command line, no longer delays mdrefine by seconds. Ordinary patterns match
-  the same files.
+  command line, could keep mdrefine busy for about ten seconds. Ordinary
+  patterns match the same files
+  ([#1087](https://github.com/viell-dev/slop-markdown-tools/pull/1087)).
 
 ### Maintenance
-
-- Update tar to 8.2.2 and minimatch to 11.0.31 in the Obsidian check's own
-  dependencies for upstream security advisories.
 
 - Update the parser build tool to Rolldown 1.5.1 and the bundled CJK emphasis
   extension to 2.0.3; the generated parser reads documents as before
   ([#1074](https://github.com/viell-dev/slop-markdown-tools/pull/1074),
   [#1078](https://github.com/viell-dev/slop-markdown-tools/pull/1078)).
-- Measure how the emphasis check's time grows in balanced batches, so that a
-  busy CI runner no longer fails it.
 - Update the development tools to ESLint 10.17.0, Prettier 3.10.3 and
   typescript-eslint 8.76.0
   ([#1077](https://github.com/viell-dev/slop-markdown-tools/pull/1077)).
 - Build the Obsidian check's image on Node.js 24.24.0
   ([#1070](https://github.com/viell-dev/slop-markdown-tools/pull/1070)).
+- Update tar to 8.2.2 and minimatch to 11.0.31 in the Obsidian check's own
+  dependencies for upstream security advisories
+  ([#1087](https://github.com/viell-dev/slop-markdown-tools/pull/1087)).
 - Leave the class that Obsidian 1.16 gives empty lines out of the Obsidian
   check's comparison
   ([#1083](https://github.com/viell-dev/slop-markdown-tools/issues/1083)).
+- Measure how the emphasis check's time grows in balanced batches, so that a
+  busy CI runner no longer fails it
+  ([#1086](https://github.com/viell-dev/slop-markdown-tools/pull/1086)).
 
 ## 0.10.1 - 2026-12-25
 

@@ -238,7 +238,7 @@ read the JSON report and the exit code.
 
 ```json
 {
-  "version": "0.10.1",
+  "version": "0.10.2",
   "mode": "lint",
   "root": "/home/user/project",
   "files": [
