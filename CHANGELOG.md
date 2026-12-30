@@ -17,6 +17,8 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   extension to 2.0.3; the generated parser reads documents as before
   ([#1074](https://github.com/viell-dev/slop-markdown-tools/pull/1074),
   [#1078](https://github.com/viell-dev/slop-markdown-tools/pull/1078)).
+- Measure how the emphasis check's time grows in balanced batches, so that a
+  busy CI runner no longer fails it.
 - Update the development tools to ESLint 10.17.0, Prettier 3.10.3 and
   typescript-eslint 8.76.0
   ([#1077](https://github.com/viell-dev/slop-markdown-tools/pull/1077)).
