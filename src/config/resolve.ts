@@ -1,5 +1,5 @@
 import { Ajv, type ValidateFunction } from "ajv";
-import { Minimatch } from "minimatch";
+import { compiledPattern } from "./patterns.js";
 import { configErrors } from "./problems.js";
 import { deepFreeze } from "../core/frozen.js";
 import {
@@ -367,22 +367,6 @@ function addRules(target: Record<string, RuleSetting>, rules: Config["rules"] = 
 const configOnly = new Set(
   Object.keys(configSchema.properties as object).filter((key) => key !== "plugins"),
 );
-/**
- * Matchers shared by overrides and code formatter exclusions. Compiling a
- * pattern for each document costs several times as much as matching it.
- */
-const compiledPatterns = new Map<string, (file: string) => boolean>();
-export function compiledPattern(pattern: string): (file: string) => boolean {
-  let matches = compiledPatterns.get(pattern);
-  if (!matches) {
-    // A process that loads many configurations keeps only recent patterns.
-    if (compiledPatterns.size >= 1000) compiledPatterns.clear();
-    const matcher = new Minimatch(pattern, { dot: true });
-    matches = (file) => matcher.match(file);
-    compiledPatterns.set(pattern, matches);
-  }
-  return matches;
-}
 /**
  * The configuration in effect for one document: its dialect, rule settings,
  * `ignore` patterns, and `resolve` settings. It takes the `path`, `config`,
