@@ -37,6 +37,9 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   ([#1077](https://github.com/viell-dev/slop-markdown-tools/pull/1077)).
 - Build the Obsidian check's image on Node.js 24.24.0
   ([#1070](https://github.com/viell-dev/slop-markdown-tools/pull/1070)).
+- Leave the class that Obsidian 1.16 gives empty lines out of the Obsidian
+  check's comparison
+  ([#1083](https://github.com/viell-dev/slop-markdown-tools/issues/1083)).
 
 ## 0.10.1 - 2026-12-25
 

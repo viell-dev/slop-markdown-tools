@@ -234,9 +234,13 @@ async function shown(path, text) {
           if (lines.has(key)) continue;
           if (element.classList.contains("cm-line"))
             lines.set(key, {
-              // A lazy line of a quote shows as more of the quote.
+              // A lazy line of a quote shows as more of the quote. Obsidian 1.16 marks an empty
+              // line, which its stylesheet uses only for the spacing around headings (#1083).
               kind: [...element.classList]
-                .filter((name) => /^HyperMD-/.test(name) && !/-(?:bg|nobullet|lazy)$/.test(name))
+                .filter(
+                  (name) =>
+                    /^HyperMD-/.test(name) && !/-(?:bg|nobullet|lazy|empty-line)$/.test(name),
+                )
                 .sort()
                 .join(" "),
               // A list item's next line, which shows as more of its text.
