@@ -103,13 +103,13 @@ WebdriverIO resolves it. Remove it when WebdriverIO's range selects a cheerio
 that requires fixed versions, after clean installation, audit and actual
 Obsidian evidence, or sooner if a test needs `getHTML()`.
 
-The `tar` 8.0.5 override is scoped to `wdio-obsidian-service` 3.5.0 for the
-published archive advisories tracked in [#1022]. The service uses `tar.create()`
-on its Android path, where it reads chunks by async iteration. tar 8 still
-supports this use under Node.js 24. The Linux desktop harness does not use this
-path. Remove the override when the service drops the dependency or its own range
-resolves a fixed version, after a clean install, audit and desktop Obsidian
-check.
+The `tar` 8.2.2 override is scoped to `wdio-obsidian-service` 3.5.0 for the
+published archive advisories, the first of which [#1022] tracked. The service
+uses `tar.create()` on its Android path, where it reads chunks by async
+iteration. tar 8 still supports this use under Node.js 24. The Linux desktop
+harness does not use this path. Remove the override when the service drops the
+dependency or its own range resolves a fixed version, after a clean install,
+audit and desktop Obsidian check.
 
 ## Evidence limits
 

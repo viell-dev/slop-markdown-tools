@@ -11,7 +11,20 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ## Unreleased
 
+### Security
+
+- Update the shipped glob matcher, minimatch, to 11.0.31 for two upstream
+  advisories
+  ([GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr),
+  [GHSA-j45f-28x4-x885](https://github.com/isaacs/minimatch/security/advisories/GHSA-j45f-28x4-x885)).
+  A file pattern crafted to be slow to read, in a configuration or on the
+  command line, no longer delays mdrefine by seconds. Ordinary patterns match
+  the same files.
+
 ### Maintenance
+
+- Update tar to 8.2.2 and minimatch to 11.0.31 in the Obsidian check's own
+  dependencies for upstream security advisories.
 
 - Update the parser build tool to Rolldown 1.5.1 and the bundled CJK emphasis
   extension to 2.0.3; the generated parser reads documents as before
