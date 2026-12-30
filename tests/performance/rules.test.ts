@@ -112,26 +112,20 @@ function formatted(source: string, config: Config, options: Record<string, unkno
 it.each(["forgejo", "gitea"] as const)(
   "check many emphases on one line in linear time on %s",
   (dialect) => {
-    const rule = builtInRules["style/emphasis"]!;
-    const count = 3000;
-    const oneLine = parse(`${"word _emphasis_ ".repeat(count).trim()}\n`, dialect);
-    const manyLines = parse("word _emphasis_\n".repeat(count), dialect);
-    const check = (document: ReturnType<typeof parse>) =>
-      rule.check({ document, options: { marker: "*" } });
-    expect(check(oneLine)).toHaveLength(2 * count);
-    expect(check(manyLines)).toHaveLength(2 * count);
-    const fastest = (document: ReturnType<typeof parse>) => {
-      let best = Infinity;
-      for (let run = 0; run < 3; run++) {
-        const started = performance.now();
-        check(document);
-        best = Math.min(best, performance.now() - started);
-      }
-      return best;
-    };
-    // The same emphases on short lines are the baseline. Searching the line
-    // of each emphasis took hundreds of times as long on one line.
-    expect(fastest(oneLine) / fastest(manyLines)).toBeLessThan(5);
+    // Searching the whole line of each emphasis took time that grew with the
+    // square of their number.
+    const { check } = builtInRules["style/emphasis"]!;
+    expect(
+      scaling(
+        [500, 2000],
+        (count) => ({
+          count,
+          document: parse(`${"word _emphasis_ ".repeat(count).trim()}\n`, dialect),
+        }),
+        ({ document }) => check({ document, options: { marker: "*" } }),
+        (findings, { count }) => expect(findings).toHaveLength(2 * count),
+      ),
+    ).toBeLessThan(10);
   },
 );
 
