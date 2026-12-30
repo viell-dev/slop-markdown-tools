@@ -21,8 +21,8 @@ configurations need no upgrade steps.
   ([GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr),
   [GHSA-j45f-28x4-x885](https://github.com/isaacs/minimatch/security/advisories/GHSA-j45f-28x4-x885)).
   A file pattern crafted to be slow to read, in a configuration or on the
-  command line, could keep mdrefine busy for about ten seconds. Ordinary
-  patterns match the same files
+  command line, could keep mdrefine busy for several seconds. Ordinary patterns
+  match the same files
   ([#1087](https://github.com/viell-dev/slop-markdown-tools/pull/1087)).
 
 ### Maintenance
@@ -41,7 +41,7 @@ configurations need no upgrade steps.
   ([#1087](https://github.com/viell-dev/slop-markdown-tools/pull/1087)).
 - Leave the class that Obsidian 1.16 gives empty lines out of the Obsidian
   check's comparison
-  ([#1083](https://github.com/viell-dev/slop-markdown-tools/issues/1083)).
+  ([#1085](https://github.com/viell-dev/slop-markdown-tools/pull/1085)).
 - Measure how the emphasis check's time grows in balanced batches, so that a
   busy CI runner no longer fails it
   ([#1086](https://github.com/viell-dev/slop-markdown-tools/pull/1086)).
