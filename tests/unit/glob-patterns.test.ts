@@ -18,10 +18,10 @@ it("matches a long numeric range inside a repeating extglob as its expansion doe
   // so *(...) and +(...) could repeat different values: *({1..100}).md matched
   // 510.md, which no expanded pattern such as *(5).md or *(10).md matches.
   for (const pattern of ["*({1..100}).md", "+({1..100}).md"]) {
-    const matcher = new Minimatch(pattern, { dot: true });
-    expect(matcher.match("510.md")).toBe(false);
-    expect(matcher.match("1010.md")).toBe(true);
-    expect(matcher.match("100.md")).toBe(true);
+    const matches = compiledPattern(pattern);
+    expect(matches("510.md")).toBe(false);
+    expect(matches("1010.md")).toBe(true);
+    expect(matches("100.md")).toBe(true);
   }
 });
 
