@@ -9,7 +9,21 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
-## Unreleased
+## 0.10.2 - 2026-12-30
+
+Update the shipped minimatch for two upstream security advisories. Existing
+configurations need no upgrade steps.
+
+### Security
+
+- Update the shipped glob matcher, minimatch, to 11.0.31 for two upstream
+  advisories
+  ([GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr),
+  [GHSA-j45f-28x4-x885](https://github.com/isaacs/minimatch/security/advisories/GHSA-j45f-28x4-x885)).
+  A file pattern crafted to be slow to read, in a configuration or on the
+  command line, could keep mdrefine busy for several seconds. Ordinary patterns
+  match the same files
+  ([#1087](https://github.com/viell-dev/slop-markdown-tools/pull/1087)).
 
 ### Maintenance
 
@@ -22,6 +36,15 @@ From 0.6 on, the site's release notes describe each minor version with examples.
   ([#1077](https://github.com/viell-dev/slop-markdown-tools/pull/1077)).
 - Build the Obsidian check's image on Node.js 24.24.0
   ([#1070](https://github.com/viell-dev/slop-markdown-tools/pull/1070)).
+- Update tar to 8.2.2 and minimatch to 11.0.31 in the Obsidian check's own
+  dependencies for upstream security advisories
+  ([#1087](https://github.com/viell-dev/slop-markdown-tools/pull/1087)).
+- Leave the class that Obsidian 1.16 gives empty lines out of the Obsidian
+  check's comparison
+  ([#1085](https://github.com/viell-dev/slop-markdown-tools/pull/1085)).
+- Measure how the emphasis check's time grows in balanced batches, so that a
+  busy CI runner no longer fails it
+  ([#1086](https://github.com/viell-dev/slop-markdown-tools/pull/1086)).
 
 ## 0.10.1 - 2026-12-25
 

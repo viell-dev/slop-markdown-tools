@@ -352,6 +352,16 @@ warnings or advance an assertion merely to make installation/building succeed.
   override; [#481](https://github.com/viell-dev/slop-markdown-tools/issues/481)
   records the source, renderer, audit and installed-package checks for its
   adoption.
+- **minimatch:** 11.0.25 to 11.0.31 can merge the wrong brace alternatives of a
+  pattern, so `src/config/patterns.ts` leaves merging out
+  ([#1089](https://github.com/viell-dev/slop-markdown-tools/issues/1089)). That
+  costs time only for patterns with thousands of wildcard alternatives: 17,576
+  of them, `{a..z}*/{a..z}*/{a..z}*/**`, take seconds for 1,000 files. Its
+  `mergeRows()` is public in the types but not documented, so keep the tests of
+  #1089 passing on every update. Remove the subclass when they also pass without
+  it. The published entry points contain their own copies of
+  `@isaacs/nonrecursive-glob-match` and brace-expansion: an advisory in either
+  needs a minimatch release, not only a newer version in the lockfile.
 - **juice:** the `overrides` entry in `package.json` replaces juice with the
   test-only package in `tests/support/mathjax-juice/`, for
   [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf),

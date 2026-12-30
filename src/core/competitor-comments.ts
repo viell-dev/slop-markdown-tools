@@ -1,6 +1,6 @@
 import { attributionOf } from "./source-checks.js";
-import { Minimatch } from "minimatch";
 import { convertConfig, competitorMappings } from "../config/convert.js";
+import { compiledPattern } from "../config/patterns.js";
 import { resolveConfig, setting } from "../config/resolve.js";
 import { range } from "../syntax/parse.js";
 import { lineIndex, lineStarts } from "../syntax/source.js";
@@ -318,7 +318,7 @@ export function competitorComments(document: Document, options: ProcessOptions):
   const prettierRanges: Interval[] = [];
   let requirePragma = compat.prettier?.requirePragma === true;
   for (const override of compat.pragmaOverrides ?? [])
-    if (override.files.some((p) => new Minimatch(p, { dot: true }).match(options.path ?? "")))
+    if (override.files.some((p) => compiledPattern(p)(options.path ?? "")))
       requirePragma = override.requirePragma;
   // Prettier recognizes YAML (including ... closers) and TOML before a pragma.
   const header = /^(---|\+\+\+)([^\r\n]*)\r?\n/.exec(source);

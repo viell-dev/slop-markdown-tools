@@ -2,6 +2,7 @@ import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import type { Dirent } from "node:fs";
+import { compiledPattern } from "../config/patterns.js";
 import type { ResolveOptions } from "../core/types.js";
 import type { WorkspaceSource } from "./index.js";
 import ignore from "ignore";
@@ -417,10 +418,9 @@ export async function discover(
     });
   }
   const { lead, fromTop, shown, failed, repositoryLayers, isTracked } = gitRules(root, top);
-  // Compiled once: compiling a pattern costs more than matching it.
   const ignorePatterns = excluded.map((pattern) => ({
     pattern,
-    matcher: new Minimatch(pattern, { dot: true }),
+    matches: compiledPattern(pattern),
   }));
   // Every filename must be an own entry, including __proto__ and supplied buffers.
   const files = Object.create(null) as Record<string, WorkspaceSource>;
@@ -518,7 +518,7 @@ export async function discover(
   }
   /** The first of the configuration's ignore patterns that matches `name`. */
   const matchingIgnorePattern = (name: string) =>
-    ignorePatterns.find((item) => item.matcher.match(name))?.pattern;
+    ignorePatterns.find((item) => item.matches(name))?.pattern;
   /** Why a named input that the configuration's `pattern` matches is left out. */
   const configIgnoreReason = (pattern: string) => () =>
     `matched by the configuration's ignore pattern "${pattern}"`;
