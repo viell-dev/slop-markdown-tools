@@ -283,17 +283,18 @@ A host control checks both the normalization and those negative cases. Native
 heading lines and Setext underlines retain heading boundaries independently of
 optional blank separators; host controls retain changes to their count, levels,
 text, styles, and embeds, including single-character underlines and empty
-headings. Unstyled records emptied by punctuation normalization are omitted
-after grouping, so their removal cannot join visible paragraphs. Styled records,
-code, and widgets remain significant. For the default Obsidian theme, a lone
-unattributed paragraph directly inside a list item has no extra spacing and is
-compared as inline content. Multiple paragraphs, attributed paragraphs, and
-other block boundaries remain significant; a deterministic host control checks
-these cases on every comparison run. The Obsidian workflow runs the check for
-pull requests with an [applicable native
-input](verification.md#what-the-checks-prove), in the Release workflow, and by
-hand with `gh workflow run obsidian.yml --ref BRANCH`, with the inputs
-`profile`, `seed`, `count`, `obsidian-version`, and
+headings. The class with which Obsidian 1.16 marks an empty line is left out,
+because its stylesheet uses it only for the spacing around headings. Unstyled
+records emptied by punctuation normalization are omitted after grouping, so
+their removal cannot join visible paragraphs. Styled records, code, and widgets
+remain significant. For the default Obsidian theme, a lone unattributed
+paragraph directly inside a list item has no extra spacing and is compared as
+inline content. Multiple paragraphs, attributed paragraphs, and other block
+boundaries remain significant; a deterministic host control checks these cases
+on every comparison run. The Obsidian workflow runs the check for pull requests
+with an [applicable native input](verification.md#what-the-checks-prove), in the
+Release workflow, and by hand with `gh workflow run obsidian.yml --ref BRANCH`,
+with the inputs `profile`, `seed`, `count`, `obsidian-version`, and
 `obsidian-installer-version`; its `obsidian` artifact holds the report and
 screenshots. It fails when the check compared nothing. PR and release gates
 require realistic fixed-seed evidence; weekly/manual adversarial runs are
