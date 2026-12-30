@@ -1,5 +1,6 @@
 import { minimatch, Minimatch } from "minimatch";
 import { expect, it } from "vitest";
+import { compiledPattern } from "../../src/config/patterns.js";
 
 it("keeps an escaped backslash when it expands a brace group (#994)", () => {
   // Input patterns expand their braces with braceExpand() before compiling
@@ -22,6 +23,18 @@ it("matches a long numeric range inside a repeating extglob as its expansion doe
     expect(matcher.match("1010.md")).toBe(true);
     expect(matcher.match("100.md")).toBe(true);
   }
+});
+
+it.each([
+  ["{*,*/*}/{*/d*,a*/d*,*}/{**/*.md,*/*}/*", "b.md/b/a/b.md", false],
+  ["{.*,b,*a/*.md}/{*c,b*,!(a),*/b*}/{*.md,**}/!(a)/b*", "b/b/b/b.md", true],
+])("matches %s as its brace alternatives do (#1089)", (pattern, file, matches) => {
+  // minimatch 11.0.25 to 11.0.31 merged the wrong alternatives of both.
+  const alternatives = minimatch
+    .braceExpand(pattern)
+    .map((alternative) => new Minimatch(alternative, { dot: true, nobrace: true }));
+  expect(alternatives.some((alternative) => alternative.match(file))).toBe(matches);
+  expect(compiledPattern(pattern)(file)).toBe(matches);
 });
 
 it("bounds globparts amplification without changing ordinary matches (#837)", () => {

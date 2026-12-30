@@ -135,6 +135,18 @@ describe("CLI", () => {
       "note.md",
     ]);
   });
+  it("ignores only what an alternative of a pattern with several brace groups matches (#1089)", async () => {
+    const root = await fixture({
+      "mdrefine.config.json": '{"ignore":["{*,*/*}/{*/d*,a*/d*,*}/{**/*.md,*/*}/*"]}',
+      "b.md/b/a/b.md": "A note.\n",
+      "b.md/b/a/c/b.md": "A note.\n",
+    });
+    const result = run(root, ["lint", "--json", "."]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(parseReport(result.stdout).files.map((file: { path: string }) => file.path)).toEqual([
+      "b.md/b/a/b.md",
+    ]);
+  });
   it("matches configuration patterns with their letter case on every system", async () => {
     // .gitignore files and input patterns ignore case on Windows and macOS; a configuration,
     // which every system shares, selects the same files everywhere.
