@@ -11,8 +11,8 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ## 0.10.3 - 2027-01-01
 
-Update the shipped minimatch for an upstream security advisory. Existing
-configurations need no upgrade steps.
+Update the shipped markdown-it and minimatch for upstream security advisories.
+Existing configurations need no upgrade steps.
 
 ### Security
 
