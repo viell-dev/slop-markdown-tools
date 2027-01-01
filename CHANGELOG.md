@@ -9,6 +9,28 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## Unreleased
+
+### Security
+
+- Update the shipped glob matcher, minimatch, to 11.0.33 for an upstream
+  advisory
+  ([GHSA-58cg-cf7x-xrp8](https://github.com/isaacs/minimatch/security/advisories/GHSA-58cg-cf7x-xrp8)).
+  A file pattern crafted to be slow to read, in a configuration or on the
+  command line, could keep mdrefine busy for minutes. Ordinary patterns match
+  the same files
+  ([#1090](https://github.com/viell-dev/slop-markdown-tools/pull/1090)).
+
+### Maintenance
+
+- Let minimatch merge the brace alternatives of configuration patterns again,
+  because 11.0.33 merges them correctly
+  ([#1089](https://github.com/viell-dev/slop-markdown-tools/issues/1089)).
+- Update glob to 15.0.14, ws to 8.23.4 and 7.5.16, js-yaml to 4.3.3 and
+  minimatch to 11.0.33 in the Obsidian check's own dependencies for upstream
+  security advisories
+  ([#1090](https://github.com/viell-dev/slop-markdown-tools/pull/1090)).
+
 ## 0.10.2 - 2026-12-30
 
 Update the shipped minimatch for two upstream security advisories. Existing

@@ -76,20 +76,23 @@ from the removed downloader chains; its presence does not assert a new defect.
 
 Two overrides select minimatch 11 for the paths that GHSA-g3hv-75wg-m249 affects
 ([#837]). `@wdio/config` 9.33.1 requests glob `^10.2.2`, whose minimatch 9 has
-no fixed release, so its glob is pinned to 14.0.6; `@wdio/config` calls only
-`sync(pattern, { cwd, matchBase })`, which glob 14 keeps. Archiver 8.0.0
+no fixed release, so its glob is pinned to 15.0.14; `@wdio/config` calls only
+`sync(pattern, { cwd, matchBase })`, which glob 15 keeps. Archiver 8.0.0
 requests readdir-glob `^3.0.0`, so readdir-glob is pinned to 4.0.0, whose code
 is identical to 3.0.0 apart from requiring minimatch 11 and Node.js 20. The
 minimatch 3 and 5 copies under Mocha, filelist and recursive-readdir lie outside
 the advisory's range. Remove each override when its parent's own range selects a
 fixed minimatch, after clean installation, audit and actual Obsidian evidence.
 
-Another selects a fixed version for a moderate advisory whose defect the harness
-does not reach. Mocha 10.8.2 requests glob `^8.1.0`, which [GHSA-c6wh-w8c3-cv3g]
-affects without a fixed 8.x release, so its glob is also pinned to 14.0.6; Mocha
-calls only `hasMagic()` and `sync()`, without the affected `ignore` option.
-Remove it when Mocha's own range selects a fixed version, with the same
-evidence.
+Another selects a fixed version for advisories whose defects the harness does
+not reach. Mocha 10.8.2 requests glob `^8.1.0`, which [GHSA-c6wh-w8c3-cv3g]
+affects without a fixed 8.x release, so its glob is also pinned to 15.0.14;
+Mocha calls only `hasMagic()` and `sync()`. 15.0.14 is the first version that
+also fixes [GHSA-hp5p-9wvv-f553], [GHSA-c2rc-mfgr-7g6v], [GHSA-ph72-6qx5-m2gq]
+and [GHSA-w4g8-mp59-hhc3], the last two of which have no fixed 14.x release. All
+five concern glob's `ignore` and `includeChildMatches` options, which neither
+parent sets. Remove each override when its parent's own range selects a fixed
+version, with the same evidence.
 
 The private package in `disabled-cheerio/` replaces cheerio in the same way as
 the provided binaries. WebdriverIO 9.33.1 imports cheerio only inside
@@ -125,6 +128,10 @@ audited archive implementation.
 [#837]: https://github.com/viell-dev/slop-markdown-tools/issues/837
 [#1022]: https://github.com/viell-dev/slop-markdown-tools/issues/1022
 [GHSA-c6wh-w8c3-cv3g]: https://github.com/advisories/GHSA-c6wh-w8c3-cv3g
+[GHSA-hp5p-9wvv-f553]: https://github.com/advisories/GHSA-hp5p-9wvv-f553
+[GHSA-c2rc-mfgr-7g6v]: https://github.com/advisories/GHSA-c2rc-mfgr-7g6v
+[GHSA-ph72-6qx5-m2gq]: https://github.com/advisories/GHSA-ph72-6qx5-m2gq
+[GHSA-w4g8-mp59-hhc3]: https://github.com/advisories/GHSA-w4g8-mp59-hhc3
 [GHSA-42h4-gpjh-8xhf]: https://github.com/advisories/GHSA-42h4-gpjh-8xhf
 [GHSA-67qx-9g9r-35qr]: https://github.com/advisories/GHSA-67qx-9g9r-35qr
 [GHSA-wp8c-jm64-5g84]: https://github.com/advisories/GHSA-wp8c-jm64-5g84
