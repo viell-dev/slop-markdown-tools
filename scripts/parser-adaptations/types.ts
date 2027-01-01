@@ -14,6 +14,8 @@ export type Context = TokenizeContext & {
   };
 };
 export type { Construct, Event, Point, Token };
+/** `_size` is the original length of a run, which the CJK extension's tokenizer records. */
+export type AttentionToken = Token & { _size?: number };
 export type Resolver = (events: Event[], context: Context) => Event[];
 export interface Opener {
   index: number;

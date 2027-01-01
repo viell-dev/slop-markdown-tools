@@ -2,6 +2,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { createMarkdownRenderer, disposeMdItInstance } from "vitepress";
 import { afterEach, expect, it } from "vitest";
+import type { Nodes } from "mdast";
 import { format, parse, semanticFingerprint, resolveConfig } from "../../src/index.js";
 import type { Config, Plugin, VitePressOptions } from "../../src/index.js";
 import { fixture } from "../support/cli.js";
@@ -702,4 +703,23 @@ it("keeps marker pairs across component block boundaries (#768)", async () => {
       expect(format(result.output, { config }).output).toBe(result.output);
     }
   }
+});
+
+it("pairs touching emphasis runs as VitePress does (#1093)", async () => {
+  const render = await renderer({});
+  const html = (node: Nodes): string => {
+    if (node.type === "text") return node.value;
+    const inner = "children" in node ? node.children.map(html).join("") : "";
+    if (node.type === "strong") return `<strong>${inner}</strong>`;
+    if (node.type === "emphasis") return `<em>${inner}</em>`;
+    return node.type === "paragraph" ? `<p>${inner}</p>` : inner;
+  };
+  for (const source of [
+    "***123****456*",
+    "3*4=*12**",
+    "xab***a* a*y",
+    "漢****字***漢",
+    "漢***強調****字",
+  ])
+    expect(await render(source), source).toContain(html(parse(source, "vitepress").tree));
 });
