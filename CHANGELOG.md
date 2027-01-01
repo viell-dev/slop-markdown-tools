@@ -9,6 +9,38 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## 0.10.3 - 2027-01-01
+
+Update the shipped markdown-it and minimatch for upstream security advisories.
+Existing configurations need no upgrade steps.
+
+### Security
+
+- Update the shipped markdown-it, which reads documents in the VitePress
+  dialect, to 14.5.0 for two upstream advisories
+  ([GHSA-jjvp-r8pp-c49x](https://github.com/markdown-it/markdown-it/security/advisories/GHSA-jjvp-r8pp-c49x),
+  [GHSA-h3w3-h3f6-6jhg](https://github.com/markdown-it/markdown-it/security/advisories/GHSA-h3w3-h3f6-6jhg)).
+  mdrefine reaches only the first: a page of 660 KB crafted from unclosed
+  brackets could keep it busy for half a minute, and now takes under two seconds
+  ([#1090](https://github.com/viell-dev/slop-markdown-tools/pull/1090)).
+- Update the shipped glob matcher, minimatch, to 11.0.33 for an upstream
+  advisory
+  ([GHSA-58cg-cf7x-xrp8](https://github.com/isaacs/minimatch/security/advisories/GHSA-58cg-cf7x-xrp8)).
+  A file pattern crafted to be slow to read, in a configuration or on the
+  command line, could keep mdrefine busy for minutes. Ordinary patterns match
+  the same files
+  ([#1090](https://github.com/viell-dev/slop-markdown-tools/pull/1090)).
+
+### Maintenance
+
+- Let minimatch merge the brace alternatives of configuration patterns again,
+  because 11.0.33 merges them correctly
+  ([#1089](https://github.com/viell-dev/slop-markdown-tools/issues/1089)).
+- Update glob to 15.0.21, tar to 8.2.4, deepmerge-ts to 9.0.0,
+  serialize-javascript to 7.1.7 and nine other packages in the Obsidian check's
+  own dependencies for upstream security advisories
+  ([#1090](https://github.com/viell-dev/slop-markdown-tools/pull/1090)).
+
 ## 0.10.2 - 2026-12-30
 
 Update the shipped minimatch for two upstream security advisories. Existing

@@ -201,7 +201,7 @@ multiple raw pairs can still copy their interiors repeatedly. External syntax
 retains the original resolver and its cost, including its nonclosing-run path.
 Recheck these predicates when changing a builtin resolver or construct.
 
-The VitePress reading uses markdown-it 14.4.0 with the same plugin generation as
+The VitePress reading uses markdown-it 14.5.0 with the same plugin generation as
 the pinned VitePress 2 reference, including its parser security fixes. Its
 development-only MathJax reference uses speech-rule-engine 4.1.6, which accepts
 patched xmldom through `^0.9.12` without an override. Check the resolved
@@ -352,16 +352,14 @@ warnings or advance an assertion merely to make installation/building succeed.
   override; [#481](https://github.com/viell-dev/slop-markdown-tools/issues/481)
   records the source, renderer, audit and installed-package checks for its
   adoption.
-- **minimatch:** 11.0.25 to 11.0.31 can merge the wrong brace alternatives of a
-  pattern, so `src/config/patterns.ts` leaves merging out
-  ([#1089](https://github.com/viell-dev/slop-markdown-tools/issues/1089)). That
-  costs time only for patterns with thousands of wildcard alternatives: 17,576
-  of them, `{a..z}*/{a..z}*/{a..z}*/**`, take seconds for 1,000 files. Its
-  `mergeRows()` is public in the types but not documented, so keep the tests of
-  #1089 passing on every update. Remove the subclass when they also pass without
-  it. The published entry points contain their own copies of
-  `@isaacs/nonrecursive-glob-match` and brace-expansion: an advisory in either
-  needs a minimatch release, not only a newer version in the lockfile.
+- **minimatch:** 11.0.25 to 11.0.31 merged the wrong brace alternatives of some
+  patterns
+  ([#1089](https://github.com/viell-dev/slop-markdown-tools/issues/1089)). Keep
+  the tests of #1089 passing on every update; if merging is wrong again, a
+  subclass whose `mergeRows()` does nothing leaves it out. The published entry
+  points contain their own copies of `@isaacs/nonrecursive-glob-match` and
+  brace-expansion: an advisory in either needs a minimatch release, not only a
+  newer version in the lockfile.
 - **juice:** the `overrides` entry in `package.json` replaces juice with the
   test-only package in `tests/support/mathjax-juice/`, for
   [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf),
@@ -378,14 +376,13 @@ warnings or advance an assertion merely to make installation/building succeed.
 - **WebdriverIO:** `wdio-obsidian-service` 3.5.0 declares a webdriverio
   `>=9.18.1` peer, including WDIO 10. The verified harness stays on WDIO 9;
   retain its major ignores until a coordinated migration has the required
-  verification. Its glob and readdir-glob overrides select minimatch 11 for the
-  WDIO 9 parents in #837; a migration rechecks whether they are still needed.
-  Review its coherent WDIO packages and launcher together, then test the actual
-  Docker host, both views, controls and report identity. The service's
-  `obsidian` API dependency is not the downloaded app or installer identity.
-  Follow the [baseline and latest-route procedure](testing.md#tests)
-  independently; no forced major is an established remedy for the separate
-  harness defects in
+  verification. Its glob and readdir-glob overrides select fixed versions for
+  the WDIO 9 parents; a migration rechecks whether they are still needed. Review
+  its coherent WDIO packages and launcher together, then test the actual Docker
+  host, both views, controls and report identity. The service's `obsidian` API
+  dependency is not the downloaded app or installer identity. Follow the
+  [baseline and latest-route procedure](testing.md#tests) independently; no
+  forced major is an established remedy for the separate harness defects in
   [#639](https://github.com/viell-dev/slop-markdown-tools/issues/639) and
   [#640](https://github.com/viell-dev/slop-markdown-tools/issues/640). The
   harness's [download ownership and provided-binary

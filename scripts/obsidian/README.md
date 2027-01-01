@@ -67,28 +67,40 @@ validator, disabled operations and pruned lockfile in ordinary CI. Native
 Obsidian jobs exercise the service and actual host; these offline checks do not
 replace them.
 
-The `serialize-javascript` 7.1.3 override remains: `@wdio/mocha-framework`
-9.33.1 uses Mocha 10.8.2, whose `^6.0.2` range cannot select that verified
-patch. Remove the override only when its owning chain disappears, or a supported
-update resolves a safely patched version without it and clean installation,
-audit, Mocha execution and actual Obsidian evidence pass. This pin is separate
-from the removed downloader chains; its presence does not assert a new defect.
+The `serialize-javascript` 7.1.7 override remains: `@wdio/mocha-framework`
+9.33.1 uses Mocha 10.8.2, whose `^6.0.2` range cannot select a version without
+[its published advisories]. Mocha uses it only to run test files in parallel
+workers, which this harness does not do. Remove the override only when its
+owning chain disappears, or a supported update resolves a safely patched version
+without it and clean installation, audit, Mocha execution and actual Obsidian
+evidence pass. This pin is separate from the removed downloader chains.
 
 Two overrides select minimatch 11 for the paths that GHSA-g3hv-75wg-m249 affects
 ([#837]). `@wdio/config` 9.33.1 requests glob `^10.2.2`, whose minimatch 9 has
-no fixed release, so its glob is pinned to 14.0.6; `@wdio/config` calls only
-`sync(pattern, { cwd, matchBase })`, which glob 14 keeps. Archiver 8.0.0
+no fixed release, so its glob is pinned to 15.0.21; `@wdio/config` calls only
+`sync(pattern, { cwd, matchBase })`, which glob 15 keeps. Archiver 8.0.0
 requests readdir-glob `^3.0.0`, so readdir-glob is pinned to 4.0.0, whose code
 is identical to 3.0.0 apart from requiring minimatch 11 and Node.js 20. The
 minimatch 3 and 5 copies under Mocha, filelist and recursive-readdir lie outside
 the advisory's range. Remove each override when its parent's own range selects a
 fixed minimatch, after clean installation, audit and actual Obsidian evidence.
 
-Another selects a fixed version for a moderate advisory whose defect the harness
-does not reach. Mocha 10.8.2 requests glob `^8.1.0`, which [GHSA-c6wh-w8c3-cv3g]
-affects without a fixed 8.x release, so its glob is also pinned to 14.0.6; Mocha
-calls only `hasMagic()` and `sync()`, without the affected `ignore` option.
-Remove it when Mocha's own range selects a fixed version, with the same
+Another selects a fixed version for advisories whose defects the harness does
+not reach. Mocha 10.8.2 requests glob `^8.1.0`, which [GHSA-c6wh-w8c3-cv3g]
+affects without a fixed 8.x release, so its glob is also pinned to 15.0.21;
+Mocha calls only `hasMagic()` and `sync()`. On 2027-01-01, 15.0.21 was the first
+version outside all of [glob's published advisories], some of which have no
+fixed 14.x release. Those fixed since 14.0.6 concern the `ignore` and
+`includeChildMatches` options, which neither parent sets. Remove each override
+when its parent's own range selects a fixed version, with the same evidence.
+
+`deepmerge-ts` 9.0.0 replaces the `^8` line that the WebdriverIO packages
+request, because [GHSA-p5px-fvmx-hxch] has no fixed 8.x release. They call only
+`deepmerge()` and `deepmergeCustom({ mergeArrays })`, which version 9 keeps.
+`modern-tar` 0.8.7 replaces geckodriver's `^0.7.3`, because
+[GHSA-j623-49p3-cqv8] has no fixed 0.7.x release. geckodriver uses it only to
+unpack a Firefox driver, which this harness never downloads. Remove each
+override when its parents' own ranges select a fixed version, with the same
 evidence.
 
 The private package in `disabled-cheerio/` replaces cheerio in the same way as
@@ -103,7 +115,7 @@ WebdriverIO resolves it. Remove it when WebdriverIO's range selects a cheerio
 that requires fixed versions, after clean installation, audit and actual
 Obsidian evidence, or sooner if a test needs `getHTML()`.
 
-The `tar` 8.2.2 override is scoped to `wdio-obsidian-service` 3.5.0 for the
+The `tar` 8.2.4 override is scoped to `wdio-obsidian-service` 3.5.0 for the
 published archive advisories, the first of which [#1022] tracked. The service
 uses `tar.create()` on its Android path, where it reads chunks by async
 iteration. tar 8 still supports this use under Node.js 24. The Linux desktop
@@ -125,6 +137,10 @@ audited archive implementation.
 [#837]: https://github.com/viell-dev/slop-markdown-tools/issues/837
 [#1022]: https://github.com/viell-dev/slop-markdown-tools/issues/1022
 [GHSA-c6wh-w8c3-cv3g]: https://github.com/advisories/GHSA-c6wh-w8c3-cv3g
+[glob's published advisories]: https://github.com/isaacs/node-glob/security/advisories
+[its published advisories]: https://github.com/yahoo/serialize-javascript/security/advisories
+[GHSA-p5px-fvmx-hxch]: https://github.com/RebeccaStevens/deepmerge-ts/security/advisories/GHSA-p5px-fvmx-hxch
+[GHSA-j623-49p3-cqv8]: https://github.com/ayuhito/modern-tar/security/advisories/GHSA-j623-49p3-cqv8
 [GHSA-42h4-gpjh-8xhf]: https://github.com/advisories/GHSA-42h4-gpjh-8xhf
 [GHSA-67qx-9g9r-35qr]: https://github.com/advisories/GHSA-67qx-9g9r-35qr
 [GHSA-wp8c-jm64-5g84]: https://github.com/advisories/GHSA-wp8c-jm64-5g84
