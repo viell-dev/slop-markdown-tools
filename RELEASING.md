@@ -132,8 +132,9 @@ On a branch, in one pull request:
    maintainers (`npm view NAME time maintainers`). A fix for a published
    advisory follows the [security fix
    procedure](internals/dependencies.md#security-fixes) instead, normally in its
-   own earlier pull request; the release PR links it. Keep the normal waiting
-   period for other packages.
+   own earlier pull request; the release PR links it. That section also says how
+   to find advisories that `npm audit` does not list yet. Keep the normal
+   waiting period for other packages.
 6. Run the checks below, push, and wait for CI.
 
 Apply the [contributor review policy](CONTRIBUTING.md#review-and-verification).

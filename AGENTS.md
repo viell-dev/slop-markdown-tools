@@ -56,6 +56,10 @@ micromark/micromark#253 at the start of each maintenance session, check the
 other entries' upstream state before a release they affect, and log each check
 in #330.
 
+Also at the start of maintenance, look for advisories that `npm audit` and
+Dependabot do not list yet, as the [security fix
+procedure](./internals/dependencies.md#security-fixes) describes.
+
 ## Scheduled discovery triage
 
 At the start of maintenance, read failed scheduled Rendering, Obsidian and
