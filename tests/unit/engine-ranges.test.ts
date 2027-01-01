@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { format, lint, createWorkspace } from "../../src/index.js";
 import type { Plugin, ProcessOptions } from "../../src/index.js";
 import { narrow, formatted } from "../support/engine.js";
@@ -212,43 +212,46 @@ describe("processing selected ranges", () => {
   });
   // Replay the same 150 cases in three slices under the unit deadline (#902).
   const slices = seededSlices(20261017, 150, 50);
-  it.each(slices)("matches whole-document and full-range output (offset %i)", (_, parameters) => {
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.array(fc.constantFrom("alpha", "*bravo*", "`code`", "éclair", "🙂", "**delta**"), {
-            minLength: 1,
-            maxLength: 30,
-          }),
-          { minLength: 1, maxLength: 4 },
+  it.each(slices)(
+    "matches whole-document and full-range output (offset %i)",
+    async (_, parameters) => {
+      await fc.assert(
+        fc.property(
+          fc.array(
+            fc.array(fc.constantFrom("alpha", "*bravo*", "`code`", "éclair", "🙂", "**delta**"), {
+              minLength: 1,
+              maxLength: 30,
+            }),
+            { minLength: 1, maxLength: 4 },
+          ),
+          fc.constantFrom("", "- ", "> "),
+          fc.nat(),
+          fc.nat(),
+          (paragraphs, prefix, a, b) => {
+            const source = paragraphs.map((words) => prefix + words.join(" ")).join("\n\n") + "\n";
+            const options: ProcessOptions = { config: narrow };
+            const whole = format(source, options);
+            const all = format(source, { ...options, ranges: [{ start: 0, end: source.length }] });
+            expect({ ...all, scope: undefined }).toEqual({ ...whole, scope: undefined });
+            // Outside the scope of any range, the text stays as it was.
+            const start = Math.min(a, b) % (source.length + 1);
+            const end = Math.max(start, Math.max(a, b) % (source.length + 1));
+            const part = format(source, { ...options, ranges: [{ start, end }] });
+            if (!part.scope!.length) {
+              expect(part.output).toBe(source);
+              return;
+            }
+            const first = part.scope![0]!;
+            const last = part.scope![part.scope!.length - 1]!;
+            expect(part.output.slice(0, first.start)).toBe(source.slice(0, first.start));
+            expect(part.output.slice(last.end)).toBe(
+              source.slice(source.length - (part.output.length - last.end)),
+            );
+            expect(format(part.output, { ...options, ranges: part.scope! }).changed).toBe(false);
+          },
         ),
-        fc.constantFrom("", "- ", "> "),
-        fc.nat(),
-        fc.nat(),
-        (paragraphs, prefix, a, b) => {
-          const source = paragraphs.map((words) => prefix + words.join(" ")).join("\n\n") + "\n";
-          const options: ProcessOptions = { config: narrow };
-          const whole = format(source, options);
-          const all = format(source, { ...options, ranges: [{ start: 0, end: source.length }] });
-          expect({ ...all, scope: undefined }).toEqual({ ...whole, scope: undefined });
-          // Outside the scope of any range, the text stays as it was.
-          const start = Math.min(a, b) % (source.length + 1);
-          const end = Math.max(start, Math.max(a, b) % (source.length + 1));
-          const part = format(source, { ...options, ranges: [{ start, end }] });
-          if (!part.scope!.length) {
-            expect(part.output).toBe(source);
-            return;
-          }
-          const first = part.scope![0]!;
-          const last = part.scope![part.scope!.length - 1]!;
-          expect(part.output.slice(0, first.start)).toBe(source.slice(0, first.start));
-          expect(part.output.slice(last.end)).toBe(
-            source.slice(source.length - (part.output.length - last.end)),
-          );
-          expect(format(part.output, { ...options, ranges: part.scope! }).changed).toBe(false);
-        },
-      ),
-      parameters,
-    );
-  });
+        parameters,
+      );
+    },
+  );
 });

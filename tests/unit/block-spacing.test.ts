@@ -1,5 +1,5 @@
 import { forgejoMathContinuations } from "../support/math-renderers.js";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { dialects, format, lint, parse, presets, semanticFingerprint } from "../../src/index.js";
 import type { Config, Dialect } from "../../src/index.js";
@@ -844,7 +844,7 @@ describe("style/block-spacing", () => {
       );
       expect(formatted(source, only({ "style/block-spacing": "off" }, "github"))).toBe(source);
     });
-    it("keeps the meaning of randomly assembled fences and tables", () => {
+    it("keeps the meaning of randomly assembled fences and tables", async () => {
       const blocks = fc.constantFrom(
         "Text.",
         "Two\nlines.",
@@ -876,7 +876,7 @@ describe("style/block-spacing", () => {
         containers,
         fc.array(fc.tuple(blocks, fc.boolean()), { minLength: 1, maxLength: 6 }),
       );
-      fc.assert(
+      await fc.assert(
         fc.property(
           fc.constantFrom(...dialects),
           fc.array(group, { minLength: 1, maxLength: 3 }),
@@ -897,7 +897,7 @@ describe("style/block-spacing", () => {
       );
     });
   });
-  it("keeps the meaning of randomly assembled documents", () => {
+  it("keeps the meaning of randomly assembled documents", async () => {
     const blocks = fc.constantFrom(
       "# Heading",
       "Title\n=====",
@@ -939,7 +939,7 @@ describe("style/block-spacing", () => {
       containers,
       fc.array(fc.tuple(blocks, fc.boolean()), { minLength: 1, maxLength: 6 }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom(...dialects),
         fc.array(group, { minLength: 1, maxLength: 3 }),
@@ -1201,7 +1201,7 @@ describe("style/block-spacing", () => {
     });
     // Replay the same 400 cases in four slices under the unit deadline (#902).
     const slices = seededSlices(20261029, 400, 100);
-    it.each(slices)("keeps meaning with counted blank lines (offset %i)", (_, parameters) => {
+    it.each(slices)("keeps meaning with counted blank lines (offset %i)", async (_, parameters) => {
       const blocks = fc.constantFrom(
         "# Heading",
         "### Deeper",
@@ -1247,7 +1247,7 @@ describe("style/block-spacing", () => {
         fc.integer({ min: -1, max: 3 }),
         fc.array(fc.integer({ min: -1, max: 3 }), { minLength: 1, maxLength: 6 }),
       );
-      fc.assert(
+      await fc.assert(
         fc.property(
           fc.constantFrom(...dialects),
           fc.constantFrom("", "---\ntitle: T\n---\n", "+++\ntitle = 1\n+++\n"),

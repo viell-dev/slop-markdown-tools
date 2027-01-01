@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { HtmlRenderer, Parser } from "commonmark";
 import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
@@ -166,7 +166,7 @@ describe("style/emphasis and style/strong next to other delimiters", () => {
     const escaped = "> \\[!NOTE] _Text\n> more_\n";
     expect(formatted(escaped, { ...rules, dialect: "github" })).toBe(escaped);
   });
-  it("keeps the meaning of random runs of markers", () => {
+  it("keeps the meaning of random runs of markers", async () => {
     const words = fc.constantFrom(
       "a",
       "b c",
@@ -201,7 +201,7 @@ describe("style/emphasis and style/strong next to other delimiters", () => {
       "(",
       ".",
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(words, { minLength: 1, maxLength: 12 }),
         fc.constantFrom(...dialects),
@@ -600,7 +600,7 @@ describe("style/emphasis and style/strong on long lines", () => {
     while (lineEnd < source.length && !/[\r\n]/.test(source[lineEnd]!)) lineEnd++;
     return [lineStart, lineEnd];
   }
-  it("find `_.py`, `\\(`, and `\\)` on a line as a search of the line does", () => {
+  it("find `_.py`, `\\(`, and `\\)` on a line as a search of the line does", async () => {
     const text = fc
       .array(
         fc.constantFrom("a", " ", "\n", "\r", "\r\n", "_.py", "_.p", "\\(", "\\)", "\\", "("),
@@ -609,7 +609,7 @@ describe("style/emphasis and style/strong on long lines", () => {
         },
       )
       .map((parts) => parts.join(""));
-    fc.assert(
+    await fc.assert(
       fc.property(text, fc.nat(), fc.nat(), (source, a, b) => {
         const start = a % (source.length + 1);
         const end = start + (b % (source.length - start + 1));

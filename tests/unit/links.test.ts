@@ -9,7 +9,7 @@ import {
   textContent,
 } from "../../src/index.js";
 import type { Config, Dialect, LookupResult, Plugin } from "../../src/index.js";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   headingAttributeBlock,
   headingAttributes,
@@ -1655,7 +1655,7 @@ describe("repeated heading anchors on Forgejo and Gitea", () => {
     ["forgejo", createForgejoSlugger, forgejoAnchor],
     ["gitea", createGiteaSlugger, giteaAnchor],
   ] as const;
-  it.each(sluggers)("number repeats as the %s renderer does", (_, create, clean) => {
+  it.each(sluggers)("number repeats as the %s renderer does", async (_, create, clean) => {
     // Texts whose anchors collide with the numbered anchors of others.
     const step = fc.oneof(
       fc.constantFrom(
@@ -1672,7 +1672,7 @@ describe("repeated heading anchors on Forgejo and Gitea", () => {
         id,
       })),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(
           step.map((value) => (typeof value === "string" ? { text: value } : value)),

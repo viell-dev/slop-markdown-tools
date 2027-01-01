@@ -1,6 +1,6 @@
 import { HtmlRenderer, Parser } from "commonmark";
 import MarkdownIt from "markdown-it";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -142,7 +142,7 @@ describe("wrapping controls", () => {
       "aaaa aaaa aaaa aaaa aaaa aaaa aaaa C:\\\\\nmore words follow here.\n",
     );
   });
-  it("reflows randomly generated paragraphs with block-like atoms without rejection", () => {
+  it("reflows randomly generated paragraphs with block-like atoms without rejection", async () => {
     const atoms = fc.constantFrom(
       "word",
       "longer-word",
@@ -169,7 +169,7 @@ describe("wrapping controls", () => {
       "[x]",
     );
     const prefixes = fc.constantFrom("", "- ", "* [x] ", "- [ ]  ", "1. ", "> ");
-    fc.assert(
+    await fc.assert(
       fc.property(
         prefixes,
         fc.array(atoms, { minLength: 1, maxLength: 25 }),
@@ -1154,7 +1154,7 @@ describe("line breaks inside link text, emphasis, and code spans", () => {
       "Paragraph not reflowed: line break in an Obsidian comment (width 40 columns).",
     ]);
   });
-  it("reflows generated paragraphs of links, emphasis, and code without changing them", () => {
+  it("reflows generated paragraphs of links, emphasis, and code without changing them", async () => {
     const words = fc.constantFrom("word", "longer-word", "a", "x.", "--flag", "#tag", "-5", "*");
     const inline = fc.oneof(
       words,
@@ -1185,7 +1185,7 @@ describe("line breaks inside link text, emphasis, and code spans", () => {
       maxLength: 16,
     });
     const containers = fc.constantFrom(["", ""], ["- ", "  "], ["> ", "> "], ["- [x] ", "      "]);
-    fc.assert(
+    await fc.assert(
       fc.property(
         containers,
         pieces,

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, it } from "vitest";
 import { lint, parse } from "../../src/index.js";
 import { overlapping, partIndex, type Part } from "../../src/syntax/vitepress/projection.js";
@@ -35,12 +35,12 @@ it("checks allowed base aliases and treats decorations as extra info", () => {
   ).toHaveLength(1);
 });
 
-it("finds the first protected part that a range overlaps as a full search does (#755)", () => {
+it("finds the first protected part that a range overlaps as a full search does (#755)", async () => {
   // Nested, overlapping, repeated and empty parts, queried as ranges and points.
   const part = fc
     .tuple(fc.nat(60), fc.nat(20), fc.boolean())
     .map(([start, length, wrapOnly]) => ({ start, end: start + length, wrapOnly, reason: "" }));
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.array(part, { maxLength: 30 }),
       fc.nat(90),

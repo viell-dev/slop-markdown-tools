@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { dialects, format, lint, parse, presets, semanticFingerprint } from "../../src/index.js";
 import type { Config, Dialect, RuleSetting } from "../../src/index.js";
@@ -401,7 +401,7 @@ describe("the list rules together", () => {
       "- A first item whose text is\n  long enough to wrap.\n  1. A nested step that also\n     wraps at the width.\n  1. Another\n",
     );
   });
-  it("keep the meaning of random nesting of lists, quotes, and code", () => {
+  it("keep the meaning of random nesting of lists, quotes, and code", async () => {
     const leaf = fc.constantFrom(
       ["text"],
       ["two", "lines"],
@@ -490,7 +490,7 @@ describe("the list rules together", () => {
       }),
       { nil: undefined },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(tree, { minLength: 1, maxLength: 3 }),
         fc.array(fc.integer({ min: 0, max: 3 }), { maxLength: 40 }),
