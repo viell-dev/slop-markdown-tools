@@ -264,6 +264,17 @@ its own pull request when the advisory is found, rather than holding it for the
 next release's `npm update`. Dependabot's security updates already ignore the
 cooldown; the same rules apply to them.
 
+A clean `npm audit` and an empty Dependabot list do not show that no advisory
+applies: both can lag days behind the advisories that a package's own repository
+publishes. On 2027-01-01 they missed three in packages that mdrefine installs
+and more than a dozen in the Obsidian harness
+([#1090](https://github.com/viell-dev/slop-markdown-tools/pull/1090)). When
+maintenance starts and before a release, compare the packages in both lockfiles
+with `gh api repos/OWNER/REPO/security-advisories`, taking each repository from
+the package's registry metadata. The ranges there are free text and some are
+wrong, so a script can only list candidates: read `vulnerable_version_range`
+together with `patched_versions` for each.
+
 - Confirm that the advisory's range covers the resolved version
   (`npm ls NAME --all`), and that the fixed release comes from the package's
   usual maintainers and source and is named as the fix by the advisory,
