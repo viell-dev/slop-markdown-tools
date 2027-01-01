@@ -9,6 +9,20 @@ release](https://github.com/viell-dev/slop-markdown-tools/releases)'s notes;
 those of 0.6.0 and of the prereleases there are longer than their entries here.
 From 0.6 on, the site's release notes describe each minor version with examples.
 
+## Unreleased
+
+### Maintenance
+
+- Update diff, which the `--diff` option uses, to 10.0.1. It is faster and shows
+  the same changes; a file name that ends with a space is now quoted
+  ([#1096](https://github.com/viell-dev/slop-markdown-tools/pull/1096)).
+- Update the parser build tool to Rolldown 1.6.0; the generated parser changes
+  only in its comments
+  ([#1095](https://github.com/viell-dev/slop-markdown-tools/pull/1095)).
+- Update the development tools to typescript-eslint 8.77.0 and fast-check 5.0.1
+  ([#1094](https://github.com/viell-dev/slop-markdown-tools/pull/1094),
+  [#1097](https://github.com/viell-dev/slop-markdown-tools/pull/1097)).
+
 ## 0.10.3 - 2027-01-01
 
 Update the shipped markdown-it and minimatch for upstream security advisories.

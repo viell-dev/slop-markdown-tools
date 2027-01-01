@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { stringContaining } from "../support/assertions.js";
 import * as syntax from "../../src/syntax/parse.js";
 import { rendererProtections } from "../../src/syntax/renderer-protections.js";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   format,
   lint,
@@ -519,8 +519,8 @@ describe("formatting contracts", () => {
       "> [!NOTE]",
     );
   });
-  it("has property-tested idempotence and semantic preservation for varied prose widths", () => {
-    fc.assert(
+  it("has property-tested idempotence and semantic preservation for varied prose widths", async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.constantFrom(

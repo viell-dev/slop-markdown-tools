@@ -1,11 +1,13 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, it } from "vitest";
 import { seededSlices } from "../support/property-slices.js";
 import type { SliceParameters } from "../support/property-slices.js";
 
-const generated = (parameters: Omit<SliceParameters, "path"> & { path?: string }): string[] => {
+const generated = async (
+  parameters: Omit<SliceParameters, "path"> & { path?: string },
+): Promise<string[]> => {
   const values: string[] = [];
-  fc.assert(
+  await fc.assert(
     fc.property(fc.string(), fc.integer(), (text, number) => {
       values.push(JSON.stringify([text, number]));
     }),
@@ -14,11 +16,13 @@ const generated = (parameters: Omit<SliceParameters, "path"> & { path?: string }
   return values;
 };
 
-it("replays a fixed-seed run's inputs in order across its slices (#902)", () => {
-  const whole = generated({ numRuns: 120, seed: 902 });
+it("replays a fixed-seed run's inputs in order across its slices (#902)", async () => {
+  const whole = await generated({ numRuns: 120, seed: 902 });
   const slices = seededSlices(902, 120, 40);
   expect(slices.map(([offset]) => offset)).toEqual([0, 40, 80]);
-  expect(slices.flatMap(([, parameters]) => generated(parameters))).toEqual(whole);
+  const replayed: string[] = [];
+  for (const [, parameters] of slices) replayed.push(...(await generated(parameters)));
+  expect(replayed).toEqual(whole);
   expect(new Set(whole).size).toBeGreaterThan(1);
 });
 

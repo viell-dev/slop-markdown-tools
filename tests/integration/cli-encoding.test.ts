@@ -1,7 +1,7 @@
 import { isUtf8 } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { decodeText, invalidUtf8At } from "../../src/workspace/encoding.js";
 import { fixture, run } from "../support/cli.js";
@@ -96,7 +96,7 @@ describe("documents that are not UTF-8 text", () => {
     expect(marked.status, marked.stderr).toBe(0);
     expect(marked.stdout).toBe(`${String.fromCharCode(0xfeff)}A _b_.\n`);
   });
-  it("names the first byte that is not valid UTF-8, and its line", () => {
+  it("names the first byte that is not valid UTF-8, and its line", async () => {
     const at = (...bytes: number[]) => invalidUtf8At(Uint8Array.from(bytes));
     // Overlong forms, surrogates, code points above U+10FFFF, and cut sequences.
     expect([at(0xc0, 0x80), at(0xe0, 0x80, 0x80), at(0xed, 0xa0, 0x80)]).toEqual([0, 0, 0]);
@@ -108,7 +108,7 @@ describe("documents that are not UTF-8 text", () => {
     const mixed = fc
       .tuple(valid, fc.uint8Array({ maxLength: 6 }), valid)
       .map((parts) => Buffer.concat(parts));
-    fc.assert(
+    await fc.assert(
       fc.property(mixed, (input) => {
         const invalid = invalidUtf8At(input);
         expect(invalid < 0).toBe(isUtf8(input));

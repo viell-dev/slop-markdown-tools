@@ -1,5 +1,5 @@
 import { createTwoFilesPatch } from "diff";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { unifiedDiff } from "../../src/index.js";
 
@@ -147,17 +147,17 @@ describe("the diff that format prints", () => {
         return [text(original, oldEnd), text(changed, newEnd)] as const;
       })
       .filter(([before, after]) => before !== after);
-  it("matches a diff of the whole texts on small documents", () => {
+  it("matches a diff of the whole texts on small documents", async () => {
     // Both versions together have fewer lines than one run of the line diff compares.
-    fc.assert(
+    await fc.assert(
       fc.property(versions(30), ([before, after]) => {
         expect(diff(before, after)).toBe(whole(before, after));
       }),
       { numRuns: 500, seed: 20261018 },
     );
   });
-  it("turns long documents into their new version", () => {
-    fc.assert(
+  it("turns long documents into their new version", async () => {
+    await fc.assert(
       fc.property(versions(600), ([before, after]) => {
         expect(apply(before, diff(before, after))).toBe(after);
       }),

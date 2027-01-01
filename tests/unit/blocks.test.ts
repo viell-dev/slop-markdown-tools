@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { HtmlRenderer, Parser } from "commonmark";
 import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
@@ -832,7 +832,7 @@ describe("a final line ending inside an unclosed block (#251)", () => {
     );
     expect(formatted("- > <!-- todo\n# Heading\n", spacing)).toBe("- > <!-- todo\n\n# Heading\n");
   });
-  it("tells unclosed blocks apart as the parser does", () => {
+  it("tells unclosed blocks apart as the parser does", async () => {
     // A line ending added to each document either joins its last block or not.
     const blocks = fc.tuple(
       fc.constantFrom("", "- ", "> ", "[^1]: ", "- > "),
@@ -866,7 +866,7 @@ describe("a final line ending inside an unclosed block (#251)", () => {
       ),
       fc.constantFrom("", " x", "\nmore"),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         blocks,
         fc.constantFrom<Dialect>("github", "obsidian"),
@@ -937,7 +937,7 @@ describe("the block and whitespace rules together", () => {
   });
   // Replay the same 400 cases in four slices under the unit deadline (#902).
   const slices = seededSlices(20261017, 400, 100);
-  it.each(slices)("keeps generated documents' meaning (offset %i)", (_, parameters) => {
+  it.each(slices)("keeps generated documents' meaning (offset %i)", async (_, parameters) => {
     const blocks = fc.constantFrom(
       "# Heading #",
       "## Heading",
@@ -1023,7 +1023,7 @@ describe("the block and whitespace rules together", () => {
       marker: fc.constantFrom("---", "***", "___"),
       hardBreak: fc.constantFrom("keep", "backslash"),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom(...dialects),
         fc.integer({ min: 0, max: 2 }),
