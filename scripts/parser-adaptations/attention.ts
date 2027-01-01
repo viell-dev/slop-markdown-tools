@@ -1,7 +1,18 @@
 // Origin: micromark-core-commonmark@2.0.4, lib/attention.js, resolveAllAttention.
 // This is its maintained local fast copy. Opener groups, no-closer cleanup,
 // homogeneous batching and the audited resolver registry are local additions.
-import type { Construct, Context, Event, Opener, Point, Resolver, Token } from "./types.js";
+// It also serves micromark-extension-cjk-friendly@2.0.4, dist/ext/attention.js,
+// resolveAllAttention, which differs from the former only in `ruleOfThreeSize`.
+import type {
+  AttentionToken,
+  Construct,
+  Context,
+  Event,
+  Opener,
+  Point,
+  Resolver,
+  Token,
+} from "./types.js";
 declare const push: (events: Event[], items: Event[]) => Event[];
 declare const splice: (events: Event[], start: number, remove: number, items: Event[]) => void;
 declare const resolveAll: (constructs: Construct[], events: Event[], context: Context) => Event[];
@@ -9,6 +20,15 @@ declare const movePoint: (point: Point, offset: number) => void;
 declare const resolveAllAttention: Resolver;
 // Internal source fragment, inserted into the reviewed upstream scope.
 // Upstream MIT notices remain in parser.generated.LICENSES.txt.
+/**
+ * The size that CommonMark's rule of three counts for a run. CommonMark counts
+ * the whole run, which the CJK extension records as `_size`. Core counts what
+ * earlier pairs left of it (#325), and its tokens have no `_size`.
+ */
+export function ruleOfThreeSize(token: AttentionToken) {
+  return token._size ?? token.end.offset - token.start.offset;
+}
+
 export function resolveAllAttentionFast(events: Event[], context: Context) {
   if (mdrefineHandleAttentionFast(events, context)) return events;
   let index = -1;
@@ -55,14 +75,8 @@ export function resolveAllAttentionFast(events: Event[], context: Context) {
           // then don’t match.
           if (
             (left[open][1]._close || left[index][1]._open) &&
-            (left[index][1].end.offset - left[index][1].start.offset) % 3 &&
-            !(
-              (left[open][1].end.offset -
-                left[open][1].start.offset +
-                left[index][1].end.offset -
-                left[index][1].start.offset) %
-              3
-            )
+            ruleOfThreeSize(left[index][1]) % 3 &&
+            !((ruleOfThreeSize(left[open][1]) + ruleOfThreeSize(left[index][1])) % 3)
           ) {
             continue;
           }
@@ -205,7 +219,7 @@ export class AttentionOpeners {
       groups = Array.from({ length: 6 }, () => []);
       this.groups.set(marker, groups);
     }
-    const remainder = (token.end.offset - token.start.offset) % 3;
+    const remainder = ruleOfThreeSize(token) % 3;
     const bucket = groups[(token._close ? 3 : 0) + remainder];
     const entry = { index, token, bucket };
     bucket.push(entry);
@@ -221,7 +235,7 @@ export class AttentionOpeners {
     const marker = this.context.sliceSerialize(token).charCodeAt(0);
     const groups = this.groups.get(marker);
     if (!groups) return;
-    const remainder = (token.end.offset - token.start.offset) % 3;
+    const remainder = ruleOfThreeSize(token) % 3;
     let best;
     for (let group = 0; group < 6; group++) {
       if ((group >= 3 || token._open) && remainder && ((group % 3) + remainder) % 3 === 0) continue;
@@ -297,8 +311,8 @@ export function mdrefineResolveHomogeneousAttention(
   open: number,
   close: number,
 ) {
-  const opening = events[open][1];
-  const closing = events[close][1];
+  const opening: AttentionToken = events[open][1];
+  const closing: AttentionToken = events[close][1];
   if (!opening._open || !closing._close) return false;
   const openingSize = opening.end.offset - opening.start.offset;
   const closingSize = closing.end.offset - closing.start.offset;
@@ -329,14 +343,17 @@ export function mdrefineResolveHomogeneousAttention(
   // Simulate only stock's two-candidate grammar before any mutation. It may
   // consume unequal/two-way runs and may stop with both runs still present.
   // No other raw candidate exists that could change this matcher choice.
+  // A recorded `_size` stays the same while the run shrinks.
   let remainingOpening = openingSize;
   let remainingClosing = closingSize;
   let layerCount = 0;
   while (remainingOpening && remainingClosing) {
+    const ruleOpening = opening._size ?? remainingOpening;
+    const ruleClosing = closing._size ?? remainingClosing;
     if (
       (opening._close || closing._open) &&
-      remainingClosing % 3 &&
-      (remainingOpening + remainingClosing) % 3 === 0
+      ruleClosing % 3 &&
+      (ruleOpening + ruleClosing) % 3 === 0
     )
       break;
     const use = remainingOpening > 1 && remainingClosing > 1 ? 2 : 1;

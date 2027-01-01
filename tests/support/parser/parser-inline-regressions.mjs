@@ -44,6 +44,13 @@ export function inlineSources(specifications) {
     "漢**強調**字 A**強調**B 「**強調**」\n",
     "漢*字*漢 ~~漢*字*漢~~ **漢~~字~~漢**\n",
     "漢*字*𠮷 **漢𠮷**字 「_語_」\n",
+    // The rule of three decides these, and the CJK extension counts whole runs for it.
+    "***123****456*\n",
+    "3*4=*12**\n",
+    "xab***a* a*y\n",
+    "漢****字***漢\n",
+    "漢***強調****字\n",
+    "漢****字***漢**字*漢\n",
     "Text ` \n   foo ` and `\tbar\t` end.\n",
     "> Run `npm run\r\n   build` now.\r\n",
     "![before `code\nspan` after](image.png) tail\n",
@@ -178,6 +185,8 @@ function delimiter(kind, name, marker, width, flags) {
     marker,
     width,
     ...flags,
+    // The CJK extension's tokenizer records the size of each whole run.
+    ...(kind === "cjk" ? { _size: width } : {}),
     type: kind === "strike" ? "strikethroughSequenceTemporary" : "attentionSequence",
   };
 }

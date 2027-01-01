@@ -226,9 +226,9 @@ const specs = {
   },
   cjk: {
     name: "micromark-extension-cjk-friendly",
-    version: "2.0.3",
+    version: "2.0.4",
     relative: "dist/ext/attention.js",
-    hash: "f3eba46fc73952a68d60585df2021e9486936e1def8088e73eaf956a3e4357b2",
+    hash: "39c87fa642dfb4c15a7b7b0acd08d6f924388cc3a0da4c664b25bd39d55f0de4",
 
     provenance:
       "retain CJK tokenization and original resolver; share the local fast attention resolver and register the audited method identity",

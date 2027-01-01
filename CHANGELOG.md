@@ -11,6 +11,13 @@ From 0.6 on, the site's release notes describe each minor version with examples.
 
 ## Unreleased
 
+### Fixed
+
+- Pair touching bold and italic markers as VitePress does in its dialect, such
+  as those of `***123****456*` and `漢***強調****字`, by updating the bundled
+  CJK emphasis extension to 2.0.4
+  ([#1093](https://github.com/viell-dev/slop-markdown-tools/pull/1093)).
+
 ### Maintenance
 
 - Update diff, which the `--diff` option uses, to 10.0.1. It is faster and shows
